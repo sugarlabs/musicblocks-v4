@@ -284,3 +284,8 @@ export class ValidationService {
     };
   }
 }
+
+/**
+ * Shared singleton instance of ValidationService for workspace and drag interactions.
+ */
+export const validationService = new ValidationService();

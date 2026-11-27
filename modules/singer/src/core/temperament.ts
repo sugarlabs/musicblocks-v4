@@ -242,10 +242,16 @@ export default class Temperament implements ITemperament {
     };
 
     /**
-     * Base frequency in Hertz.
-     * @remarks By default, we use C in Octave 0 as our base frequency.
+     * Frequency of C in Octave 0 in Hertz in equal temperament.
+     * @remarks Other temperaments get their own C0 from `A0`.
      */
     public static readonly C0: number = 16.3516;
+
+    /**
+     * Frequency of A in Octave 0 in Hertz.
+     * @remarks Every temperament is tuned so that A4 is 440 Hz, as in v3.
+     */
+    public static readonly A0: number = 27.5;
 
     /** The name of the temperament. */
     private _name: string;
@@ -550,7 +556,7 @@ export default class Temperament implements ITemperament {
      * A rule might be to use a series of ratios between steps, as in the Pythagorean temperament,
      * or to use a fixed ratio, such as the twelth root of two when calculating equal temperament.
      *
-     * - The base frequency used when applying the rules is defined in `this._baseFrequency`.
+     * - The base frequency (C0) is set from `Temperament.A0` so that A4 is 440 Hz.
      * - The number of times to apply the rules is determined by `this._numberOfOctaves`.
      * - The resultant frequencies are stored in `this._freqs`.
      * - The resultant number of notes per octave is stored in `this._octaveLength`.
@@ -584,6 +590,8 @@ export default class Temperament implements ITemperament {
 
         this._ratios = ratios;
         this._intervals = intervals;
+        // Anchor on A so that A4 is 440 Hz; C0 is whatever the temperament gives it.
+        this._baseFrequency = Temperament.A0 / ratios['major 6'];
         this._octaveLength = intervals.length - 1;
         this._freqs = [];
 
@@ -619,6 +627,9 @@ export default class Temperament implements ITemperament {
         this._intervals = [];
         this._ratios = {};
         this._freqs = [];
+        // A is the step closest to 9/12 of the octave, as in v3's note names.
+        const aStep = Math.round((nsteps * 9) / 12);
+        this._baseFrequency = Temperament.A0 / Math.pow(2, aStep / nsteps);
 
         // Same as generate(): build every octave from its own root, then close the table with the
         // root of the next octave.

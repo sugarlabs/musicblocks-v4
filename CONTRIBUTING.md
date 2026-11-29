@@ -9,8 +9,8 @@ a seasoned developer. This guide walks you through everything you need to get st
   for beginner-friendly starting points.
 - Check the [**project board**](https://github.com/orgs/sugarlabs/projects/9) for a broader
   view of ongoing work.
-- No permission is needed. Unassigned issues are free to pick up. If an issue has an assignee,
-  leave a comment to check whether work is still in progress before starting.
+- Get assigned before you start. Comment `/assign` on an unassigned issue and a bot will
+  assign it to you. If an issue already has an assignee, pick another one.
 - If anything about an issue is unclear, leave a comment asking for clarification before you
   start — it's always better to ask upfront than to head in the wrong direction.
 
@@ -89,6 +89,12 @@ commits" check fails otherwise, and unsigned PRs will not be merged.
 - For bulk changes, split across multiple PRs and send them one at a time.
 - Every PR must pass the CI and linter checks before it will be reviewed.
 - Unit tests covering your changes are required for a PR to qualify for review.
+
+### AI coding agents
+
+If you use an AI coding agent, it must follow [`AGENTS.md`](AGENTS.md). Claude Code reads it
+through `CLAUDE.md`; Cursor, Codex and Copilot read it directly. You are responsible for every
+line you submit and must be able to explain it in review.
 
 ## Community
 

@@ -59,6 +59,19 @@ describe('Key Signature', () => {
         expect(ks.closestNote('n10x')[0]).toBe('n0');
         expect(ks.closestNote('sol')[0]).toBe('sol');
         expect(ks.closestNote('pa')[0]).toBe('pa');
+
+        // Verify downward octave wrap when target is near bottom of octave and scale note is near top:
+        // G major pentatonic: ['g', 'a', 'b', 'd', 'e'] (indices [7, 9, 11, 2, 4])
+        // Target 'c' (index 0): 'b' (11) is -1 semitone away, 'd' (2) is +2 semitones away.
+        const ksPentatonic = new KeySignature('major pentatonic', 'g');
+        expect(ksPentatonic.closestNote('c')).toEqual(['b', 2, -1]);
+
+        // Verify tie-breaking selects the lower pitch when equidistant:
+        // C# minor pentatonic: ['c#', 'e', 'f#', 'g#', 'b'] (indices [1, 4, 6, 8, 11])
+        // Target 'c' (index 0): 'c#' (1) is +1 semitone away, 'b' (11) in lower octave is -1 semitone away.
+        // Equal absolute distance |+1| == |-1|: the lower pitch 'b' should be returned.
+        const ksCsMinorPentatonic = new KeySignature('minor pentatonic', 'c#');
+        expect(ksCsMinorPentatonic.closestNote('c')).toEqual(['b', 4, -1]);
     });
 
     test('scalar distance', () => {

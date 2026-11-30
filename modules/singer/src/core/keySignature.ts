@@ -1723,21 +1723,32 @@ export default class KeySignature implements IKeySignature {
             // Look up for a note in the scale.
             let distance = this._numberOfSemitones; // max distance
             let closestNote = '';
+            const isCloserOrLowerTie = (cand: number): boolean => {
+                const candAbs = Math.abs(cand);
+                const distAbs = Math.abs(distance);
+                return candAbs < distAbs || (candAbs === distAbs && cand < distance);
+            };
+
             for (let i = 0; i < this.modeLength; i++) {
                 const ii = this._noteNames.indexOf(this._genericScale[i]);
                 const n = ii - idx;
                 const m = ii + this._numberOfSemitones - idx;
-                if (Math.abs(n) < Math.abs(distance)) {
+                const k = ii - this._numberOfSemitones - idx;
+                if (isCloserOrLowerTie(n)) {
                     closestNote = this._genericScale[i];
                     distance = n;
                 }
-                if (Math.abs(m) < Math.abs(distance)) {
+                if (isCloserOrLowerTie(m)) {
                     closestNote = this._genericScale[i];
                     distance = m;
                 }
+                if (isCloserOrLowerTie(k)) {
+                    closestNote = this._genericScale[i];
+                    distance = k;
+                }
             }
 
-            if (distance < this._numberOfSemitones) {
+            if (Math.abs(distance) < this._numberOfSemitones) {
                 return [
                     this._restoreFormat(closestNote, originalNotation, preferSharps),
                     this._genericScale.indexOf(closestNote),

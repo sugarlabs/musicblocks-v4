@@ -313,7 +313,7 @@ export default class Temperament implements ITemperament {
      * @returns The index into the freqs array for the entry nearest to the target.
      */
     public getNearestFreqIndex(target: number): number {
-        let min = 10000;
+        let min = Number.POSITIVE_INFINITY;
         let minIndex = 0;
         for (const [i, f] of this._freqs.entries()) {
             if (Math.abs(f - target) < min) {

@@ -126,6 +126,17 @@ describe('class Temperament', () => {
             expect(num).toBe(57);
         });
 
+        test('Expect frequencies above 10000 Hz from C0 to snap to the highest frequency index instead of 0', () => {
+            const highestIndex = t.freqs.length - 1;
+            expect(t.getNearestFreqIndex(10020)).toBe(highestIndex);
+            expect(t.getNearestFreqIndex(10500)).toBe(highestIndex);
+        });
+
+        test('Expect frequencies below C0 to return index 0', () => {
+            expect(t.getNearestFreqIndex(0)).toBe(0);
+            expect(t.getNearestFreqIndex(10)).toBe(0);
+        });
+
         test('Expect the PitchTuple of the frequency 440 to be ["n9", 4, 0]', () => {
             const pt: PitchTuple = t.frequencyToPitchOctaveCents(440);
             expect(pt[0]).toBe('n9');

@@ -108,5 +108,19 @@ describe('class Voice', () => {
             myVoice.playNote('g4', 3 / 4, 'piano');
             expect(myVoice.getCurrentMeasure()).toEqual(6);
         });
+
+        test('playNotes passes noteValueInSeconds to synthUtils.trigger', () => {
+            const trigger = vi.fn();
+            const voice = new Voice('duration-check', { trigger });
+
+            // Default tempo is 90 BPM with 1/4 note per beat => 1/4 note is 60/90 = 2/3 s
+            voice.playNotes(['c4'], 1 / 4, 'piano', 0, true);
+            expect(trigger).toHaveBeenLastCalledWith(['c4'], 60 / 90, 'piano', 0);
+
+            // At 120 BPM with 1/4 note per beat => 1/2 note is 2 * (60/120) = 1.0 s
+            voice.beatsPerMinute = 120;
+            voice.playNotes(['e4'], 1 / 2, 'piano', 0.25, true);
+            expect(trigger).toHaveBeenLastCalledWith(['e4'], 1, 'piano', 60 / 90 + 0.25);
+        });
     });
 });

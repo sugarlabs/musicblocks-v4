@@ -449,7 +449,7 @@ export class Voice implements IVoice {
             console.log('calling synthUtils trigger function');
             this._synthUtils.trigger(
                 pitches,
-                noteValue,
+                noteValueInSeconds,
                 instrumentName,
                 this._numberOfNotesPlayedInSeconds + this._temporalOffset + future,
             );

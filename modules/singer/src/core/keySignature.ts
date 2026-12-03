@@ -200,8 +200,8 @@ export default class KeySignature implements IKeySignature {
     private _scaleObj: Scale;
     /** Note names in mode. */
     private _noteNames: string[];
-    /** Solfeges fixed or moveable. */
-    private _fixedSolfege: boolean;
+    /** Whether movable do is enabled. */
+    private _movableDo: boolean;
     /** List of custom note names. */
     private _customNoteNames: string[];
     /** Number of semitones in scale. */
@@ -309,7 +309,7 @@ export default class KeySignature implements IKeySignature {
 
         this._genericScale = this._scaleObj.getScale();
         this._numberOfSemitones = this._scaleObj.numberOfSemitones;
-        this._fixedSolfege = false;
+        this._movableDo = false;
 
         if (this._numberOfSemitones === 12) {
             if (typeof this._key === 'number') {
@@ -377,24 +377,19 @@ export default class KeySignature implements IKeySignature {
     }
 
     /**
-     * State of fixed Solfege.
+     * Sets how solfege syllables map to pitches.
      *
-     * @remarks
-     * - Fixed Solfege means that the mapping between Solfege and letter names is fixed: do == c,
-        re == d, ...
-     * - Moveable (not fixed) Solfege means that do == the first note in the scale, etc.
-     *
-     * @param state - State to set Fixed Solfege: `true` or `false`.
+     * @param state - Use movable do when true or fixed do when false (default).
      */
-    public set fixedSolfege(state: boolean) {
-        this._fixedSolfege = state;
+    public set movableDo(state: boolean) {
+        this._movableDo = state;
     }
 
     /**
-     * State of fixed Solfege.
+     * True for movable do, false for fixed do (default).
      */
-    public get fixedSolfege(): boolean {
-        return this._fixedSolfege;
+    public get movableDo(): boolean {
+        return this._movableDo;
     }
 
     /**
@@ -744,7 +739,7 @@ export default class KeySignature implements IKeySignature {
 
         if (originalNotation === SOLFEGE_NAME) {
             // Look for a Solfege name.
-            if (this._fixedSolfege) {
+            if (this._movableDo) {
                 const noteName = this._nameConverter(pitchName, this._solfegeNotes);
                 if (noteName !== null) {
                     return noteName;
@@ -769,7 +764,7 @@ export default class KeySignature implements IKeySignature {
                 }
             }
 
-            if (this._fixedSolfege) {
+            if (this._movableDo) {
                 const strippedPitch = stripAccidental(pitchName)[0];
                 const noteName = this._nameConverter(strippedPitch, this._customNoteNames);
                 if (noteName !== null) {
@@ -796,7 +791,7 @@ export default class KeySignature implements IKeySignature {
 
         if (originalNotation === EAST_INDIAN_SOLFEGE_NAME) {
             // Look for a East Indian Solfege name.
-            if (this._fixedSolfege) {
+            if (this._movableDo) {
                 const noteName = this._nameConverter(pitchName, this._eastIndianSolfegeNotes);
                 if (noteName !== null) {
                     return noteName;
@@ -814,7 +809,7 @@ export default class KeySignature implements IKeySignature {
 
         if (originalNotation === SCALAR_MODE_NUMBER) {
             // Look for a scalar mode number
-            if (this._fixedSolfege) {
+            if (this._movableDo) {
                 const noteName = this._nameConverter(pitchName, this._scalarModeNumbers);
                 if (noteName !== null) {
                     return noteName;
@@ -945,7 +940,7 @@ export default class KeySignature implements IKeySignature {
     }
 
     /**
-     * Returns a moveable solfege note based on the temperament.
+     * Returns a fixed do note (do is always C) from the given sharp or flat list.
      *
      * @param noteName - Upper or lowecase pitch name with accidentals as ASCII or Unicode.
      * @param sharpScale - List of sharp notes.
@@ -959,7 +954,7 @@ export default class KeySignature implements IKeySignature {
      * Thrown if note not a sharp or flat note and the number of semitones in not 12, or note is not
      * a part of list of note names of the mode.
      */
-    private _findMoveable(
+    private _findFixed(
         noteName: string,
         sharpScale: string[],
         flatScale: string[],
@@ -1013,11 +1008,11 @@ export default class KeySignature implements IKeySignature {
             ).defaultValue;
         }
         try {
-            res1 = this._findMoveable(noteName, SOLFEGE_SHARP, SOLFEGE_FLAT, preferSharps);
+            res1 = this._findFixed(noteName, SOLFEGE_SHARP, SOLFEGE_FLAT, preferSharps);
         } catch (err) {
             res1 = (err as InvalidArgumentDefaultError<[string]>).defaultValue;
         }
-        return this._fixedSolfege ? res : res1;
+        return this._movableDo ? res : res1;
     }
 
     /**
@@ -1043,11 +1038,11 @@ export default class KeySignature implements IKeySignature {
             ).defaultValue;
         }
         try {
-            res1 = this._findMoveable(noteName, EAST_INDIAN_SHARP, EAST_INDIAN_FLAT, preferSharps);
+            res1 = this._findFixed(noteName, EAST_INDIAN_SHARP, EAST_INDIAN_FLAT, preferSharps);
         } catch (err) {
             res1 = (err as InvalidArgumentDefaultError<[string]>).defaultValue;
         }
-        return this._fixedSolfege ? res : res1;
+        return this._movableDo ? res : res1;
     }
 
     /**
@@ -1073,16 +1068,11 @@ export default class KeySignature implements IKeySignature {
             ).defaultValue;
         }
         try {
-            res1 = this._findMoveable(
-                noteName,
-                SCALAR_NAMES_SHARP,
-                SCALAR_NAMES_FLAT,
-                preferSharps,
-            );
+            res1 = this._findFixed(noteName, SCALAR_NAMES_SHARP, SCALAR_NAMES_FLAT, preferSharps);
         } catch (err) {
             res1 = (err as InvalidArgumentDefaultError<[string]>).defaultValue;
         }
-        return this._fixedSolfege ? res : res1;
+        return this._movableDo ? res : res1;
     }
 
     /**

@@ -124,7 +124,6 @@ export default class KeySignature implements IKeySignature {
     static readonly PREFER_SHARPS: string[] = [
         'c major',
         'c major pentatonic',
-        'c major blues',
         'c whole tone',
         'd dorian',
         'e phrygian',
@@ -135,7 +134,6 @@ export default class KeySignature implements IKeySignature {
         'b locrian',
         'g major',
         'g major pentatonic',
-        'g major blues',
         'g whole tone',
         'a dorian',
         'b phrygian',
@@ -520,29 +518,31 @@ export default class KeySignature implements IKeySignature {
             }
 
             // And ensure there are no repeated letter names.
-            for (let i = 0; i < scale.length - 1; i++) {
-                let newCurrentNote = '',
-                    newNextNote: string;
-                if (i === 0 && scale[i][0] === scale[i + 1][0]) {
-                    if (scale[i + 1] in CONVERT_UP) {
-                        newNextNote = CONVERT_UP[scale[i + 1]];
-                        scale[i + 1] = newNextNote;
-                    }
-                } else if (scale[i][0] === scale[i + 1][0]) {
-                    if (scale[i] in CONVERT_DOWN) {
-                        newCurrentNote = CONVERT_DOWN[scale[i]];
-                    }
-
-                    /*
-                     * If changing the current note makes it the same as the previous note, then we
-                     * need to change the next note instead.
-                     */
-                    if (newCurrentNote[0] !== scale[i - 1][0]) {
-                        scale[i] = newCurrentNote;
-                    } else {
+            if (this._mode !== 'major blues' && this._mode !== 'minor blues') {
+                for (let i = 0; i < scale.length - 1; i++) {
+                    let newCurrentNote = '',
+                        newNextNote: string;
+                    if (i === 0 && scale[i][0] === scale[i + 1][0]) {
                         if (scale[i + 1] in CONVERT_UP) {
                             newNextNote = CONVERT_UP[scale[i + 1]];
                             scale[i + 1] = newNextNote;
+                        }
+                    } else if (scale[i][0] === scale[i + 1][0]) {
+                        if (scale[i] in CONVERT_DOWN) {
+                            newCurrentNote = CONVERT_DOWN[scale[i]];
+                        }
+
+                        /*
+                         * If changing the current note makes it the same as the previous note, then we
+                         * need to change the next note instead.
+                         */
+                        if (newCurrentNote[0] !== scale[i - 1][0]) {
+                            scale[i] = newCurrentNote;
+                        } else {
+                            if (scale[i + 1] in CONVERT_UP) {
+                                newNextNote = CONVERT_UP[scale[i + 1]];
+                                scale[i + 1] = newNextNote;
+                            }
                         }
                     }
                 }

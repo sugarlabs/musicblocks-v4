@@ -247,6 +247,17 @@ describe('class Temperament', () => {
             const num: number = jit.getFreqByGenericPitchNameOctaveCents(['n9', 4, 10]);
             expect(num.toFixed(0)).toBe('429');
         });
+
+        test("Expect -100 cents on 'n9' to be the frequency of 'n8' in just intonation", () => {
+            const num: number = jit.getFreqByGenericPitchNameOctaveCents(['n9', 4, -100]);
+            expect(num).toBeCloseTo(jit.getFreqByGenericNoteNameAndOctave('n8', 4), 6);
+        });
+
+        test("Expect -50 cents on 'n9' to lie between 'n8' and 'n9' in just intonation", () => {
+            const num: number = jit.getFreqByGenericPitchNameOctaveCents(['n9', 4, -50]);
+            expect(num).toBeGreaterThan(jit.getFreqByGenericNoteNameAndOctave('n8', 4));
+            expect(num).toBeLessThan(jit.getFreqByGenericNoteNameAndOctave('n9', 4));
+        });
     });
 
     describe('Frequency Index from Generic Note Name and Octave', () => {

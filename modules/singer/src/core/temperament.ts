@@ -492,7 +492,7 @@ export default class Temperament implements ITemperament {
                 }
                 const freq1 = this._freqs[pitchIndex - 1];
                 const freq2 = this._freqs[pitchIndex];
-                return freq1 + ((100 - pitch[2]) / 100) * (freq2 - freq1);
+                return freq1 + ((100 + pitch[2]) / 100) * (freq2 - freq1);
             } else {
                 if (pitchIndex > this._freqs.length - 2) {
                     throw new ItemNotFoundDefaultError<number>('Pitch not found: too high', 0);

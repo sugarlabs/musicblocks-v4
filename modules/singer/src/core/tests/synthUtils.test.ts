@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2026 Sugar Labs.
  *
  * Licensed under the AGPL-3.0 License.
@@ -41,7 +41,7 @@ describe('SynthUtils', () => {
         expect(synth.volume.value).toBe(Tone.gainToDb(0.5));
     });
 
-    test('setVolume scales defaultVolume for a sample in samples', () => {
+    test('setVolume scales defaultVolume on both sides of the 50 threshold for a sample', () => {
         const sampler = { volume: { value: 0 } } as unknown as Tone.Sampler;
         const synthUtils = createSynthUtils();
         synthUtils.samples = {
@@ -56,9 +56,11 @@ describe('SynthUtils', () => {
         };
         synthUtils.samplerSynths.set('piano', sampler);
 
-        synthUtils.setVolume('piano', 50);
+        synthUtils.setVolume('piano', 25);
+        expect(sampler.volume.value).toBe(Tone.gainToDb(0.4));
 
-        expect(sampler.volume.value).toBe(Tone.gainToDb(0.8));
+        synthUtils.setVolume('piano', 75);
+        expect(sampler.volume.value).toBe(Tone.gainToDb(0.9));
     });
 
     test('getBuiltinSynth returns a stored synth and throws InvalidArgumentError when missing', () => {

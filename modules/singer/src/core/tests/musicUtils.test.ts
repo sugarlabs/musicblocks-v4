@@ -229,5 +229,18 @@ describe('Music utilities', () => {
         test("Generate pitch type of pitch n2 and expect 'generic note name'", () => {
             expect(getPitchType('n2')).toBe('generic note name');
         });
+
+    test("Generate pitch type of bare 'n' and expect 'unknown'", () => {
+        expect(getPitchType('n')).toBe('unknown');
+    });
+
+    test("Generate pitch type of negative generic note 'n-1' and expect 'unknown'", () => {
+        expect(getPitchType('n-1')).toBe('unknown');
+    });
+
+    test("Generate pitch type of Object.prototype keys and expect 'unknown'", () => {
+        expect(getPitchType('toString')).toBe('unknown');
+        expect(getPitchType('constructor')).toBe('unknown');
+    });
     });
 });

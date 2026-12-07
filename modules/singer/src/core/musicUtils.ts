@@ -552,16 +552,16 @@ export function getPitchType(pitchName: string): string {
     if (CHROMATIC_NOTES_FLAT.includes(pitchName)) {
         return LETTER_NAME;
     }
-    if (pitchName in EQUIVALENT_SHARPS) {
+    if (Object.prototype.hasOwnProperty.call(EQUIVALENT_SHARPS, pitchName)) {
         return LETTER_NAME;
     }
-    if (pitchName in EQUIVALENT_FLATS) {
+    if (Object.prototype.hasOwnProperty.call(EQUIVALENT_FLATS, pitchName)) {
         return LETTER_NAME;
     }
 
     pitchName = stripAccidental(pitchName)[0];
 
-    if (pitchName[0] === 'n' && Number.isInteger(Number(pitchName.slice(1)))) {
+    if (/^n\d+$/.test(pitchName)) {
         return GENERIC_NOTE_NAME;
     }
     if (SOLFEGE_NAMES.includes(pitchName)) {

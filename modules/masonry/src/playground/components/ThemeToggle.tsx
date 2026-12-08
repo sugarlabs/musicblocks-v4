@@ -1,13 +1,24 @@
-import { Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useThemeStore } from '../stores/theme';
+import { useThemeStore, type ThemePreference } from '../stores/theme';
 
 interface ThemeToggleProps {
   className?: string;
 }
 
+const THEME_OPTIONS: readonly {
+  value: ThemePreference;
+  label: string;
+  title: string;
+  icon: LucideIcon;
+}[] = [
+  { value: 'light', label: 'Switch to light mode', title: 'Light Mode', icon: Sun },
+  { value: 'dark', label: 'Switch to dark mode', title: 'Dark Mode', icon: Moon },
+  { value: 'system', label: 'Switch to system mode', title: 'System Theme', icon: Monitor },
+];
+/** Three-way theme mode toggle (Light, Dark, System) for the playground top bar. */
 export function ThemeToggle({ className }: ThemeToggleProps) {
-  const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const preference = useThemeStore((state) => state.preference);
   const setPreference = useThemeStore((state) => state.setPreference);
 
   return (
@@ -20,37 +31,27 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         className,
       )}
     >
-      <button
-        type="button"
-        aria-pressed={resolvedTheme === 'light'}
-        aria-label="Switch to light mode"
-        title="Light Mode"
-        onClick={() => setPreference('light')}
-        className={cn(
-          'flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-all',
-          resolvedTheme === 'light'
-            ? 'bg-blue-100 text-blue-600 shadow-xs dark:bg-blue-600 dark:text-white'
-            : 'text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200',
-        )}
-      >
-        <Sun className="h-4 w-4" />
-      </button>
-
-      <button
-        type="button"
-        aria-pressed={resolvedTheme === 'dark'}
-        aria-label="Switch to dark mode"
-        title="Dark Mode"
-        onClick={() => setPreference('dark')}
-        className={cn(
-          'flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-all',
-          resolvedTheme === 'dark'
-            ? 'bg-blue-600 text-white shadow-xs'
-            : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
-        )}
-      >
-        <Moon className="h-4 w-4" />
-      </button>
+      {THEME_OPTIONS.map(({ value, label, title, icon: Icon }) => {
+        const isActive = preference === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-label={label}
+            aria-pressed={isActive}
+            title={title}
+            onClick={() => setPreference(value)}
+            className={cn(
+              'flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-all',
+              isActive
+                ? 'bg-blue-100 text-blue-600 shadow-xs dark:bg-blue-600 dark:text-white'
+                : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+            )}
+          >
+            <Icon className="h-4 w-4" />
+          </button>
+        );
+      })}
     </div>
   );
 }

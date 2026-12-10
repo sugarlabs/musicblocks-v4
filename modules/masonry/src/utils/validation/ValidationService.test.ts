@@ -116,6 +116,20 @@ describe('ValidationService (C4GT Issue #796)', () => {
       expect(result.isValid).toBe(true);
     });
 
+    it('checks a dragged subtree against the ancestry of the proposed drop target', () => {
+      const rhythm: BlockNode = { id: 'rhythm', type: 'tempo', category: 'Rhythm' };
+      const control: BlockNode = { id: 'control', type: 'repeat', category: 'Control', parent: rhythm };
+      const note: BlockNode = {
+        id: 'note',
+        type: 'note',
+        category: 'Note',
+        children: [{ id: 'pitch', type: 'pitch', category: 'Pitch' }],
+      };
+
+      expect(service.validateConnection(control, note).code).toBe('DISALLOWED_ANCESTOR');
+      expect(note.parent).toBeUndefined();
+    });
+
     it('rejects compound block if any nested child in the subtree violates rules', () => {
       const invalidSubtreeChild: BlockNode = {
         id: 'note-parent',

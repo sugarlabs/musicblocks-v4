@@ -13,7 +13,10 @@ reviews:
     - "!**/node_modules/**"
     - "!**/build/**"
 
-  instructions: |
+  path_instructions:
+  -
+   path: "**"
+   instructions: |
     You are reviewing pull requests for sugarlabs/musicblocks-v4, a TypeScript
     monorepo whose active work is the Masonry module (modules/masonry). Most
     contributors are students and first-time open source contributors working

@@ -216,8 +216,14 @@ export class ValidationService {
 
     // 5. Validate child's subtree recursively
     if (child.children && child.children.length > 0) {
+      const placedChild = { ...child, parent };
       for (const nestedChild of child.children) {
-        const nestedCheck = this.validateConnection(child, nestedChild, nestedChild.slotIndex, new Set(visited));
+        const nestedCheck = this.validateConnection(
+          placedChild,
+          nestedChild,
+          nestedChild.slotIndex,
+          new Set(visited)
+        );
         if (!nestedCheck.isValid) {
           return nestedCheck;
         }

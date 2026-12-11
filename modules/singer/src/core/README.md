@@ -565,8 +565,8 @@ readonly keySignature: string;
 /** Getter for the list of notes in the scale. */
 readonly scale: string[];
 
-/** Setter and Getter for the state of fixed solfege. */
-fixedSolfege: boolean;
+/** True for movable do, false for fixed do (default). */
+movableDo: boolean;
 
 /** Getter for the solfege notes in mode. */
 readonly solfegeNotes: string[];
@@ -783,7 +783,7 @@ const scale: string[] = ks.scale;
 ```
 
 Key Signature supports a variety of naming schemes, including the generic note names used by the
-`Temperament` object, letter names, both fixed and moveable Solfege, East Indian Solfege, scale
+`Temperament` object, letter names, both fixed and movable Solfege, East Indian Solfege, scale
 degree, and custom defined names (The pitch name types are defined in `musicutils.ts`).
 
 ```typescript
@@ -803,16 +803,14 @@ const customName: string = ks.genericNoteNameConvertToType('n7', CUSTOM_NAME); /
 const scalarModeNumber: string = ks.genericNoteNameConvertToType('n7', SCALAR_MODE_NUMBER) // '5';
 ```
 
-Fixed Solfege means that the mapping between Solfege and letter names is fixed: do == c, re == d, ...
-
-Moveable (not fixed) Solfege means that do == the first note in the scale, etc.
+With fixed do (the default), do is C and sol is G in every key. With movable do,
+syllables are relative to the key. In D major, do is D and sol is A.
 
 ```typescript
-const ks: KeySignature = KeySignature('major', 'g');
-let genericName: string;
-genericName = ks.convertToGenericNoteName('sol')[0]; // 'n7'
-ks.fixedSolfege = false; // Moveable
-genericName = ks.convertToGenericNoteName('do')[0]; // 'n7'
+const ks = new KeySignature('major', 'd');
+ks.convertToGenericNoteName('sol'); // 'n7' (G)
+ks.movableDo = true;
+ks.convertToGenericNoteName('sol'); // 'n9' (A)
 ```
 
 The Key Signature is used to navigate the scale, either by scalar or semitone steps.

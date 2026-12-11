@@ -339,14 +339,26 @@ describe('Key Signature', () => {
         expect(getPitchType('foobar')).toBe(UNKNOWN_PITCH_NAME);
     });
 
-    test('fixed solfege', () => {
+    test('converts between solfege and generic note names in G major', () => {
         const ks = new KeySignature('major', 'g');
         expect(ks.genericNoteNameConvertToType('n7', SOLFEGE_NAME)).toBe('sol');
         expect(ks.convertToGenericNoteName('sol')).toBe('n7');
-        ks.fixedSolfege = true;
-        expect(ks.fixedSolfege).toBe(true);
+        ks.movableDo = true;
+        expect(ks.movableDo).toBe(true);
         expect(ks.genericNoteNameConvertToType('n7', SOLFEGE_NAME)).toBe('do');
         expect(ks.convertToGenericNoteName('do')).toBe('n7');
+    });
+
+    test('sol in D major is G with fixed do and A with movable do', () => {
+        const ks = new KeySignature('major', 'd');
+        const solAsLetter = () =>
+            ks.genericNoteNameConvertToType(ks.convertToGenericNoteName('sol'), LETTER_NAME);
+
+        expect(ks.movableDo).toBe(false);
+        expect(solAsLetter()).toBe('g');
+
+        ks.movableDo = true;
+        expect(solAsLetter()).toBe('a');
     });
 
     test('frequency conversion', () => {

@@ -16,8 +16,8 @@ export interface IKeySignature {
     readonly keySignature: string;
     /** Getter for the list of notes in the scale. */
     readonly scale: string[];
-    /** Setter and Getter for the state of fixed solfege. */
-    fixedSolfege: boolean;
+    /** True for movable do, false for fixed do (default). */
+    movableDo: boolean;
     /** Getter for the solfege notes in mode. */
     readonly solfegeNotes: string[];
     /** Getter for the number of (scalar) notes are in the scale? */

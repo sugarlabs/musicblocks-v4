@@ -347,4 +347,185 @@ describe('class Temperament', () => {
             expect(tuple).toStrictEqual([2, 0]);
         });
     });
+
+    describe('Comparison with Music Blocks v3', () => {
+        // v3 values come from js/utils/musicutils-temperament.js (the `ratios` of each entry in
+        // `TEMPERAMENT`) and js/utils/musicutils-constants.js (`C8`) in sugarlabs/musicblocks.
+        const v3Edo = (steps: number): number[] =>
+            Array.from({ length: steps }, (_, i) => Math.pow(2, i / steps));
+
+        const V3_A4 = 440;
+        const V3_C8 = 4186.01;
+
+        interface V3Table {
+            name: string;
+            create: () => Temperament;
+            ratios: number[];
+            /** Index of A within an octave, where v3 names the notes. */
+            aIndex?: number;
+            /**
+             * Whether the table is built by `generate()` and so runs up to C8.
+             * `generateEqualTemperament()` still stops short of C8.
+             */
+            spansC8: boolean;
+        }
+
+        const createEdo = (steps: number) => (): Temperament => {
+            const t = new Temperament();
+            t.generateEqualTemperament(steps);
+            return t;
+        };
+
+        const tables: V3Table[] = [
+            {
+                name: 'equal',
+                create: () => new Temperament('equal'),
+                ratios: v3Edo(12),
+                aIndex: 9,
+                spansC8: true,
+            },
+            { name: 'equal 5', create: createEdo(5), ratios: v3Edo(5), spansC8: false },
+            { name: 'equal 7', create: createEdo(7), ratios: v3Edo(7), spansC8: false },
+            { name: 'equal 17', create: createEdo(17), ratios: v3Edo(17), spansC8: false },
+            {
+                name: 'equal 19',
+                create: createEdo(19),
+                ratios: v3Edo(19),
+                aIndex: 14,
+                spansC8: false,
+            },
+            { name: 'equal 31', create: createEdo(31), ratios: v3Edo(31), spansC8: false },
+            {
+                name: 'just intonation',
+                create: () => new Temperament('just intonation'),
+                ratios: [
+                    1,
+                    16 / 15,
+                    9 / 8,
+                    6 / 5,
+                    5 / 4,
+                    4 / 3,
+                    45 / 32,
+                    3 / 2,
+                    8 / 5,
+                    5 / 3,
+                    9 / 5,
+                    15 / 8,
+                ],
+                aIndex: 9,
+                spansC8: true,
+            },
+            {
+                name: 'pythagorean',
+                create: () => new Temperament('pythagorean'),
+                ratios: [
+                    1,
+                    256 / 243,
+                    9 / 8,
+                    32 / 27,
+                    81 / 64,
+                    4 / 3,
+                    729 / 512,
+                    3 / 2,
+                    128 / 81,
+                    27 / 16,
+                    16 / 9,
+                    243 / 128,
+                ],
+                aIndex: 9,
+                spansC8: true,
+            },
+            {
+                name: 'third comma meantone',
+                create: () => new Temperament('third comma meantone'),
+                ratios: [
+                    1, 1.037156, 1.075693, 1.115656, 1.157109, 1.200103, 1.244694, 1.290943,
+                    1.338902, 1.38865, 1.440247, 1.493762, 1.549255, 1.60682, 1.666524, 1.728445,
+                    1.792668, 1.859266, 1.92835,
+                ],
+                aIndex: 14,
+                spansC8: true,
+            },
+            {
+                name: 'quarter comma meantone',
+                create: () => new Temperament('quarter comma meantone'),
+                ratios: [
+                    1,
+                    1.044907,
+                    1.069984,
+                    1.118034,
+                    1.168241,
+                    1.196279,
+                    5 / 4,
+                    32 / 25,
+                    1.306133,
+                    1.337481,
+                    1.397542,
+                    1.431084,
+                    1.495349,
+                    25 / 16,
+                    8 / 5,
+                    1.671851,
+                    1.746928,
+                    1.788854,
+                    1.869186,
+                    1.914046,
+                    125 / 64,
+                ],
+                aIndex: 15,
+                spansC8: true,
+            },
+        ];
+
+        describe.each(tables)('$name', ({ create, ratios, aIndex, spansC8 }) => {
+            const steps = ratios.length;
+
+            test('has the same number of notes per octave as v3', () => {
+                expect(create().numberOfSemitonesInOctave).toBe(steps);
+            });
+
+            test('first octave ratios match v3', () => {
+                const f = create().freqs;
+                ratios.forEach((ratio, i) => {
+                    expect(f[i] / f[0]).toBeCloseTo(ratio, 6);
+                });
+            });
+
+            test('every note doubles from one octave to the next', () => {
+                const f = create().freqs;
+                for (let i = 0; i + steps < f.length; i++) {
+                    expect(f[i + steps] / f[i]).toBeCloseTo(2, 9);
+                }
+            });
+
+            if (spansC8) {
+                test('every octave has the v3 ratios above its own C', () => {
+                    const f = create().freqs;
+                    for (let octave = 0; octave < 8; octave++) {
+                        ratios.forEach((ratio, i) => {
+                            expect(f[octave * steps + i] / f[octave * steps]).toBeCloseTo(ratio, 6);
+                        });
+                    }
+                });
+
+                test('runs from C0 up to C8, which is 256 times C0', () => {
+                    const t = create();
+                    expect(t.numberOfNotesInTemperament).toBe(8 * steps + 1);
+                    expect(t.freqs[8 * steps] / t.freqs[0]).toBeCloseTo(256, 6);
+                });
+            }
+
+            if (aIndex !== undefined) {
+                test('A4 is 440 Hz', () => {
+                    const a4 = create().getFreqByModalIndexAndOctave(aIndex, 4);
+                    expect(a4).toBeCloseTo(V3_A4, 2);
+                });
+            }
+        });
+
+        test('C8 of equal temperament is the v3 C8', () => {
+            const t = new Temperament('equal');
+            expect(t.getFreqByModalIndexAndOctave(0, 8)).toBeCloseTo(V3_C8, 2);
+        });
+    });
 });

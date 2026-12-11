@@ -601,4 +601,31 @@ describe('Key Signature', () => {
             expect(ks.noteInScale(note)).toBe(false);
         }
     });
+
+    test('blues scales use correct note spellings', () => {
+        const majorBlues = new KeySignature('major blues', 'c');
+        expect(majorBlues.toString()).toBe(
+            'C MAJOR BLUES [c d eb e g a c]'
+        );
+
+        const minorBlues = new KeySignature('minor blues', 'c');
+        expect(minorBlues.toString()).toBe(
+            'C MINOR BLUES [c eb f gb g bb c]'
+        );
+
+        const gMajorBlues = new KeySignature('major blues', 'g');
+        expect(gMajorBlues.toString()).toBe(
+            'G MAJOR BLUES [g a bb b d e g]'
+        );
+
+        const aMinorBlues = new KeySignature('minor blues', 'a');
+        expect(aMinorBlues.toString()).toBe(
+            'A MINOR BLUES [a c d eb e g a]'
+        );
+
+        const gMinorBlues = new KeySignature('minor blues', 'g');
+        expect(gMinorBlues.toString()).toBe(
+            'G MINOR BLUES [g bb c db d f g]'
+        );
+    });
 });

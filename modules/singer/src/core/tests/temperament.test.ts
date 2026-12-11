@@ -347,4 +347,14 @@ describe('class Temperament', () => {
             expect(tuple).toStrictEqual([2, 0]);
         });
     });
+
+    describe('numberOfOctaves setter', () => {
+        test('Allows setting numberOfOctaves to more than 1 and clamps values below 1', () => {
+            const t = new Temperament();
+            t.numberOfOctaves = 8;
+            expect(t.numberOfOctaves).toBe(8);
+            t.numberOfOctaves = 0;
+            expect(t.numberOfOctaves).toBe(1);
+        });
+    });
 });

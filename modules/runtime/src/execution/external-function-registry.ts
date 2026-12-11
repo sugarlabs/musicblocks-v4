@@ -154,8 +154,12 @@ export class SingerFunctionRegistry implements IExternalFunctionRegistry {
         const pitchName = String(args[0]);
         const durationBeats = Number(args[1]);
 
-        const keySignature = new KeySignature(music.mode, music.key);
         const temperament = new Temperament(music.temperament);
+        const keySignature = new KeySignature(
+            music.mode,
+            music.key,
+            temperament.numberOfSemitonesInOctave,
+        );
         const current = new CurrentPitch(keySignature, temperament);
         current.setPitch(pitchName, music.octave);
 

@@ -1606,9 +1606,29 @@ export default class KeySignature implements IKeySignature {
         } catch (err) {
             closest2 = (err as ItemNotFoundDefaultError<[string, number, number]>).defaultValue;
         }
-        const a = closest1[1] + this.modeLength * octaveA;
-        const b = closest2[1] + this.modeLength * octaveB;
+        const a = this._scalarPosition(closest1, pitchA, octaveA);
+        const b = this._scalarPosition(closest2, pitchB, octaveB);
         return [b - a, closest1[2] + closest2[2]];
+    }
+
+    /**
+     * Counts the scale steps from the tonic in octave 0 up to the scale note closest to a pitch.
+     *
+     * Octave numbers turn over at C, not at the tonic, so a scale note below the tonic in pitch
+     * class (C♯ in D major) belongs to the run of the scale that starts an octave lower.
+     */
+    private _scalarPosition(
+        closest: [string, number, number],
+        pitchName: string,
+        octave: number,
+    ): number {
+        const [, index, offset] = closest;
+        const noteOctave = Math.floor(
+            (this._pitchToNoteNumber(pitchName, octave) + offset) / this._numberOfSemitones,
+        );
+        const tonic = this._noteNames.indexOf(this._genericScale[0]);
+        const note = this._noteNames.indexOf(this._genericScale[index]);
+        return index + this.modeLength * (noteOctave - (note < tonic ? 1 : 0));
     }
 
     /**

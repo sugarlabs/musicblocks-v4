@@ -69,6 +69,36 @@ describe('Key Signature', () => {
         expect(ks.scalarDistance('c', 4, 'g', 3)[0]).toBe(-3);
     });
 
+    test('scalar distance turns the octave over at c, not at the tonic', () => {
+        const ks = new KeySignature('major', 'd');
+        expect(ks.scalarDistance('c#', 4, 'd', 4)[0]).toBe(1);
+        expect(ks.scalarDistance('d', 4, 'c#', 4)[0]).toBe(-1);
+        expect(ks.scalarDistance('a', 3, 'e', 4)[0]).toBe(4);
+        expect(ks.scalarDistance('d', 4, 'd', 5)[0]).toBe(7);
+        // A note outside the scale is measured from its closest scale note.
+        expect(ks.scalarDistance('c', 4, 'd', 4)[0]).toBe(1);
+        // Scalar inversion measures with scalar distance.
+        expect(ks.invert('c#', 4, 'd', 4, 'scalar')).toEqual(['e', 4]);
+    });
+
+    test('scalar distance measures back what scalar transform moved', () => {
+        for (const [mode, key] of [
+            ['major', 'd'],
+            ['minor', 'a'],
+            ['dorian', 'e'],
+            ['major pentatonic', 'f#'],
+            ['major', 'c#'],
+        ]) {
+            const ks = new KeySignature(mode, key);
+            for (const pitch of ks.scale.slice(0, ks.modeLength)) {
+                for (const steps of [-8, -3, -1, 1, 2, 7]) {
+                    const [newPitch, deltaOctave] = ks.scalarTransform(pitch, steps);
+                    expect(ks.scalarDistance(pitch, 4, newPitch, 4 + deltaOctave)[0]).toBe(steps);
+                }
+            }
+        }
+    });
+
     test('semitone distance', () => {
         const ks = new KeySignature('major', 'c');
         expect(ks.semitoneDistance('g', 4, 'c', 4)).toBe(-7);

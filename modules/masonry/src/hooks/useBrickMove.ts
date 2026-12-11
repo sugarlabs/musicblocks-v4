@@ -18,6 +18,8 @@ import { discardTower } from '@/utils/towerDiscard';
 import type { Bounds, Point } from '@/@types/common.types';
 import type { TowerNode } from '@/@types/tower.types';
 import { listNodes } from '@/utils/tower-traversal';
+import { validationService } from '@/utils/validation/ValidationService';
+import { towerNodeToBlockNode } from '@/utils/validation/towerAdapter';
 
 /**
  * Triggers a CSS keyframe animation on a specific brick by temporarily removing
@@ -68,6 +70,13 @@ export function tryConnect(towerId: string): boolean {
     });
 
     if (statement !== null && (argument === null || statement.distance < argument.distance)) {
+        const parentBlock = towerNodeToBlockNode(statement.parent);
+        const childBlock = towerNodeToBlockNode(statement.child);
+        const validation = validationService.validateConnection(parentBlock, childBlock);
+        if (!validation.isValid) {
+            return false;
+        }
+
         joinStatement(statement);
         store.absorbTower(statement.absorbedTowerId, statement.hostTowerId);
         triggerBrickAnimation(towerId, 'brick-snap-pulse');
@@ -76,6 +85,17 @@ export function tryConnect(towerId: string): boolean {
     }
 
     if (argument !== null) {
+        const parentBlock = towerNodeToBlockNode(argument.parent);
+        const childBlock = towerNodeToBlockNode(argument.child);
+        const validation = validationService.validateConnection(
+            parentBlock,
+            childBlock,
+            argument.slotIndex,
+        );
+        if (!validation.isValid) {
+            return false;
+        }
+
         joinArg(argument);
         store.absorbTower(argument.absorbedTowerId, argument.hostTowerId);
         triggerBrickAnimation(towerId, 'brick-snap-pulse');
@@ -357,6 +377,12 @@ export function useBrickMove(
                     // the interactable alive past unmount.
                     dragStateRef.current = null;
 
+                    // Check if an invalid drop was attempted before clearing preview target
+                    const previewState = useConnectionPreviewStore.getState();
+                    const wasInvalidDrop = Boolean(
+                        previewState.activeTarget && !previewState.isValid,
+                    );
+
                     // Ahead of the discard return too, so neither overlay outlives the drag that
                     // drew it.
                     useConnectionPreviewStore.getState().clearPreviewTarget();
@@ -370,6 +396,27 @@ export function useBrickMove(
                     const { bounds } = useTrashStore.getState();
                     if (isPointInsideBounds({ x: event.clientX, y: event.clientY }, bounds)) {
                         discardTower(state.towerId);
+
+                        return;
+                    }
+
+                    // Physically reject invalid drops: revert to start position and trigger rejection flash
+                    if (wasInvalidDrop) {
+                        useWorkspaceStore
+                            .getState()
+                            .updateTowerPosition(state.towerId, state.towerPosition);
+                        triggerBrickAnimation(state.towerId, 'brick-detach-flash');
+                        const rootNode = useWorkspaceStore.getState().towers[state.towerId]?.root;
+                        if (rootNode) {
+                            queueMicrotask(() => {
+                                const store = useWorkspaceStore.getState();
+                                store.syncStatementConnectors(state.towerId, rootNode);
+                                store.syncArgumentConnectors(state.towerId, rootNode);
+                            });
+                        }
+                        import('@/stores/history').then(({ useWorkspaceHistoryStore }) => {
+                            useWorkspaceHistoryStore.getState().commit();
+                        });
 
                         return;
                     }

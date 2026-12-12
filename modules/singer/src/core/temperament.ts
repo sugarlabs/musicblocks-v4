@@ -7,7 +7,7 @@
  */
 
 import { ITemperament, PitchTuple } from '../@types/temperament';
-import { normalizePitch, CHROMATIC_NOTES_SHARP, CHROMATIC_NOTES_FLAT } from './musicUtils';
+import { normalizePitch, ALL_NOTES } from './musicUtils';
 import { ItemNotFoundDefaultError, InvalidArgumentError } from './errors';
 
 /**
@@ -212,6 +212,34 @@ export default class Temperament implements ITemperament {
         'augmented 7',
         'perfect 8',
     ];
+
+    /**
+     * The interval above C for each pitch name, and its distance from C in 12-tone semitones.
+     * Cb sits below C, so its diminished 8 is counted from the C an octave lower.
+     */
+    private static readonly PITCH_INTERVALS: { [pitch: string]: [string, number] } = {
+        'c': ['perfect 1', 0],
+        'c#': ['augmented 1', 1],
+        'db': ['minor 2', 1],
+        'd': ['major 2', 2],
+        'd#': ['augmented 2', 3],
+        'eb': ['minor 3', 3],
+        'e': ['major 3', 4],
+        'e#': ['augmented 3', 5],
+        'fb': ['diminished 4', 4],
+        'f': ['perfect 4', 5],
+        'f#': ['augmented 4', 6],
+        'gb': ['diminished 5', 6],
+        'g': ['perfect 5', 7],
+        'g#': ['augmented 5', 8],
+        'ab': ['minor 6', 8],
+        'a': ['major 6', 9],
+        'a#': ['augmented 6', 10],
+        'bb': ['minor 7', 10],
+        'b': ['major 7', 11],
+        'b#': ['augmented 7', 12],
+        'cb': ['diminished 8', -1],
+    };
 
     /**
      * Base frequency in Hertz.
@@ -604,6 +632,9 @@ export default class Temperament implements ITemperament {
         }
         this._name = `equal_${nsteps}`; // By convention, start the name with 'equal'.
         this._octaveLength = nsteps;
+        // The interval table of the previous temperament no longer describes this layout.
+        this._intervals = [];
+        this._ratios = {};
         this._freqs = [this._baseFrequency];
 
         // nth root of 2
@@ -638,6 +669,9 @@ export default class Temperament implements ITemperament {
     ): void {
         this._name = name;
         this._octaveLength = intervals.length;
+        // The interval table of the previous temperament no longer describes this layout.
+        this._intervals = [];
+        this._ratios = {};
         this._freqs = [this._baseFrequency];
 
         for (let octave = 0; octave < this.numberOfOctaves; octave++) {
@@ -654,32 +688,99 @@ export default class Temperament implements ITemperament {
     }
 
     /**
-     * Calculates a base frequency based on a pitch and frequency.
+     * Finds the step of an interval in the current layout.
+     *
+     * @remarks
+     * A spelling that has no step of its own, such as E# in third comma meantone, uses the step
+     * that has the same ratio.
+     *
+     * @param interval - Interval name, e.g. "major 6".
+     * @returns The index within the octave, or -1 if the layout has no such interval.
+     */
+    private _findIntervalIndex(interval: string): number {
+        if (this._intervals.length !== this._octaveLength + 1) {
+            return -1;
+        }
+        const index = this._intervals.indexOf(interval);
+        if (index !== -1) {
+            return index;
+        }
+        const ratio = this._ratios[interval];
+        if (ratio === undefined) {
+            return -1;
+        }
+        return this._intervals.findIndex(
+            (name, i) => i < this._octaveLength && Math.abs(this._ratios[name] - ratio) < 1e-9,
+        );
+    }
+
+    /**
+     * Tunes the temperament so that a pitch sounds at a given frequency.
+     *
+     * @remarks
+     * The temperament keeps its layout: every frequency is scaled by the same factor, so the
+     * number of notes and the ratios between them do not change.
      *
      * @param pitchName - Pitch name, e.g. A#.
      * @param octave - Octave.
-     * @param frequency - Frequency from which to calculate the new base frequency.
+     * @param frequency - Frequency (in Hertz) the pitch should have.
      * @returns New base frequency for C0.
      *
-     * @throws {ItemNotFoundError}
-     * Thrown if normalized pitch name does not exist in list of chromatic sharp/flat notes.
+     * @throws {ItemNotFoundDefaultError}
+     * Thrown if the normalized pitch name is not a known letter name.
+     * @throws {InvalidArgumentError}
+     * Thrown if the frequency is not positive, the octave is not a finite number, or the pitch is
+     * past the table and the table has no complete octave.
      */
     public tune(pitchName: string, octave: number, frequency: number): number {
         pitchName = normalizePitch(pitchName);
-
-        let i: number;
-        if (CHROMATIC_NOTES_SHARP.includes(pitchName)) {
-            i = CHROMATIC_NOTES_SHARP.indexOf(pitchName);
-        } else if (CHROMATIC_NOTES_FLAT.includes(pitchName)) {
-            i = CHROMATIC_NOTES_FLAT.indexOf(pitchName);
-        } else {
+        if (!Object.prototype.hasOwnProperty.call(Temperament.PITCH_INTERVALS, pitchName)) {
             throw new ItemNotFoundDefaultError<number>(`Pitch '${pitchName}' not found.`, 0);
         }
-
-        if (Object.keys(this._ratios).length && this._intervals.length !== 0) {
-            this._baseFrequency = frequency / 2 ** octave / this._ratios[this._intervals[i]];
-            this.generate(this._name);
+        if (!Number.isFinite(frequency) || frequency <= 0) {
+            throw new InvalidArgumentError('frequency must be a positive number');
         }
+        if (!Number.isFinite(octave)) {
+            throw new InvalidArgumentError('octave must be a finite number');
+        }
+
+        const [interval, semitones] = Temperament.PITCH_INTERVALS[pitchName];
+        let step: number;
+        if (this._octaveLength === ALL_NOTES.length) {
+            // KeySignature names the steps of a 21-note layout in ALL_NOTES order, so tune the
+            // step that plays for this name.
+            step = ALL_NOTES.indexOf(pitchName);
+        } else {
+            // Layouts built from intervals, such as third comma meantone, place each pitch on its
+            // own interval. Other layouts, such as 19 equal, use the step nearest to the 12-tone
+            // pitch.
+            const intervalIndex = this._findIntervalIndex(interval);
+            step =
+                intervalIndex !== -1
+                    ? intervalIndex - (semitones < 0 ? this._octaveLength : 0)
+                    : Math.round((semitones * this._octaveLength) / 12);
+        }
+
+        const index = Math.floor(octave) * this._octaveLength + step;
+        let current: number;
+        if (index >= 0 && index < this._freqs.length) {
+            current = this._freqs[index];
+        } else {
+            // Past either end of the table, use the same step in the first octave, which is
+            // always complete, and move it by whole octaves.
+            const octaves = Math.floor(index / this._octaveLength);
+            const firstOctaveIndex = index - octaves * this._octaveLength;
+            if (firstOctaveIndex > this._freqs.length - 1) {
+                throw new InvalidArgumentError('the temperament has no complete octave to tune');
+            }
+            current = this._freqs[firstOctaveIndex] * Math.pow(2, octaves);
+        }
+
+        // Scale the whole table so the layout is kept and the pitch lands on the frequency.
+        const scale = frequency / current;
+        this._freqs = this._freqs.map((freq) => freq * scale);
+        // Take the base from the table, which the base frequency setter does not update.
+        this._baseFrequency = this._freqs[0];
         return this._baseFrequency;
     }
 

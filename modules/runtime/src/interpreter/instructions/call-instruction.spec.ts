@@ -121,6 +121,41 @@ describe('CallInstruction', () => {
             expect(context.callStack.length).toBe(1);
             expect(context.callStack[0].functionName).toBe('testFunc');
         });
+
+        it('should jump to the first block of the called function', () => {
+            const functions = new Map();
+            const targetFunction = new IRFunction('action1', [
+                new IRBasicBlock('entry_1', [new SymDeclareInstruction('ran')]),
+            ]);
+            functions.set('action1', targetFunction);
+
+            const instruction = new CallInstruction('action1', []);
+            const program = new IRProgram(functions);
+            const context = new ExecutionContext(program);
+
+            context.instructionPointer.functionName = 'start1';
+            context.instructionPointer.blockLabel = 'entry_0';
+            context.instructionPointer.instructionIndex = 0;
+
+            instruction.execute(context);
+
+            expect(context.instructionPointer.functionName).toBe('action1');
+            expect(context.instructionPointer.blockLabel).toBe('entry_1');
+            expect(context.instructionPointer.instructionIndex).toBe(0);
+        });
+
+        it('should raise an error when the called function has no blocks', () => {
+            const functions = new Map();
+            functions.set('empty', new IRFunction('empty', []));
+
+            const instruction = new CallInstruction('empty', []);
+            const program = new IRProgram(functions);
+            const context = new ExecutionContext(program);
+
+            expect(() => instruction.execute(context)).toThrow(
+                "Function 'empty' has no basic blocks to execute",
+            );
+        });
     });
 
     describe('Literal Parsing', () => {

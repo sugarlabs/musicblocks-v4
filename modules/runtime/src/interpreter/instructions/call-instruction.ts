@@ -92,6 +92,11 @@ export class CallInstruction extends IRInstruction {
             instructionIndex: context.instructionPointer.instructionIndex,
         };
 
+        const targetFunction = context.program.functions.get(this.functionName);
+        if (!targetFunction || targetFunction.blocks.length === 0) {
+            throw new Error(`Function '${this.functionName}' has no basic blocks to execute`);
+        }
+
         // Create new stack frame
         const stackFrame = new StackFrame(this.functionName, localScope, returnAddress);
 
@@ -101,7 +106,7 @@ export class CallInstruction extends IRInstruction {
         // Update instruction pointer to jump to the called function
         context.instructionPointer = {
             functionName: this.functionName,
-            blockLabel: 'entry',
+            blockLabel: targetFunction.blocks[0].label,
             instructionIndex: 0,
         };
     }

@@ -212,7 +212,14 @@ export default class Temperament implements ITemperament {
         'augmented 7',
         'perfect 8',
     ];
-
+    /** Mapping of Music Blocks v3 equal temperament names to step counts per octave. */
+    private static readonly EQUAL_DIVISIONS: { [key: string]: number } = {
+        equal5: 5,
+        equal7: 7,
+        equal17: 17,
+        equal19: 19,
+        equal31: 31,
+    };
     /**
      * Base frequency in Hertz.
      * @remarks By default, we use C in Octave 0 as our base frequency.
@@ -246,6 +253,9 @@ export default class Temperament implements ITemperament {
      * A temperament will be generated but it can subsequently be overriden.
      *
      * @param name - The name of a temperament, e.g., "equal", "just intonation". etc.
+     *
+     * @throws {InvalidArgumentError}
+     * Thrown if the temperament name is not recognized.
      */
     constructor(name = 'equal') {
         this._name = name;
@@ -545,29 +555,36 @@ export default class Temperament implements ITemperament {
      * - The resultant number of notes per octave is stored in `this._octaveLength`.
      *
      * @param name - The name of one of the predefined temperaments.
+     * @throws {InvalidArgumentError}
+     * Thrown if the temperament name is not recognized.
      */
     public generate(name: string): void {
         this._name = name.toLowerCase();
 
+        if (Object.prototype.hasOwnProperty.call(Temperament.EQUAL_DIVISIONS, this._name)) {
+            this._ratios = {};
+            this._intervals = [];
+            this.generateEqualTemperament(Temperament.EQUAL_DIVISIONS[this._name]);
+            return;
+        }
+
         let ratios: { [key: string]: number }, intervals: string[];
-        if (this._name == 'third comma meantone') {
+        if (this._name === 'third comma meantone' || this._name === '1/3 comma meantone') {
             intervals = [...Temperament.THIRD_COMMA_MEANTONE_INTERVALS];
             ratios = Temperament.THIRD_COMMA_MEANTONE_RATIOS;
-        } else if (this._name == 'quarter comma meantone') {
+        } else if (this._name === 'quarter comma meantone' || this._name === '1/4 comma meantone') {
             intervals = [...Temperament.QUARTER_COMMA_MEANTONE_INTERVALS];
             ratios = Temperament.QUARTER_COMMA_MEANTONE_RATIOS;
         } else {
             intervals = [...Temperament.DEFAULT_INTERVALS];
-            if (this._name == 'equal') {
+            if (this._name === 'equal') {
                 ratios = Temperament.TWELVE_TONE_EQUAL_RATIOS;
-            } else if (this._name == 'just intonation') {
+            } else if (this._name === 'just intonation') {
                 ratios = Temperament.JUST_INTONATION_RATIOS;
-            } else if (this._name == 'pythagorean') {
+            } else if (this._name === 'pythagorean') {
                 ratios = Temperament.PYTHAGOREAN_RATIOS;
             } else {
-                // Defaulting to 12-tone equal temperament.
-                console.debug(`Unknown temperament ${name}; using equal temperament`);
-                ratios = Temperament.TWELVE_TONE_EQUAL_RATIOS;
+                throw new InvalidArgumentError(`Unknown temperament '${name}'.`);
             }
         }
 

@@ -17,42 +17,22 @@ export class SymAssignInstruction extends IRInstruction {
     execute(context: ExecutionContext): void {
         let value = this.source;
 
-        // Handle arithmetic expression objects
+        // Handle arithmetic and unary expression objects
         if (typeof this.source === 'object' && this.source !== null && 'op' in this.source) {
-            const expr = this.source as {
-                op: string;
-                left: string | number;
-                right: string | number;
-            };
-
-            // Evaluate left operand
-            let leftValue = expr.left;
-            if (typeof expr.left === 'string' && context.valueStore.hasValue(expr.left)) {
-                leftValue = context.valueStore.getValue(expr.left);
-            }
-
-            // Evaluate right operand
-            let rightValue = expr.right;
-            if (typeof expr.right === 'string' && context.valueStore.hasValue(expr.right)) {
-                rightValue = context.valueStore.getValue(expr.right);
-            }
-
-            // Perform operation
-            switch (expr.op) {
-                case 'add':
-                    value = (leftValue as number) + (rightValue as number);
-                    break;
-                case 'subtract':
-                    value = (leftValue as number) - (rightValue as number);
-                    break;
-                case 'multiply':
-                    value = (leftValue as number) * (rightValue as number);
-                    break;
-                case 'divide':
-                    value = (leftValue as number) / (rightValue as number);
-                    break;
-                default:
-                    throw new Error(`Unknown arithmetic operation: ${expr.op}`);
+            if ('operand' in this.source) {
+                value = this.evaluateUnaryOperation(
+                    this.source as { op: string; operand: unknown },
+                    context,
+                );
+            } else {
+                value = this.evaluateBinaryOperation(
+                    this.source as {
+                        op: string;
+                        left: string | number;
+                        right: string | number;
+                    },
+                    context,
+                );
             }
         } else if (typeof this.source === 'string') {
             // Handle special cases for arithmetic expressions (simplified for now)
@@ -69,5 +49,51 @@ export class SymAssignInstruction extends IRInstruction {
 
         // Store the value
         context.valueStore.setValue(this.destinationVariable, value);
+    }
+
+    private resolveOperand(operand: unknown, context: ExecutionContext): unknown {
+        if (typeof operand === 'string' && context.valueStore.hasValue(operand)) {
+            return context.valueStore.getValue(operand);
+        }
+        return operand;
+    }
+
+    private evaluateUnaryOperation(
+        expr: { op: string; operand: unknown },
+        context: ExecutionContext,
+    ): number | boolean {
+        const operandValue = this.resolveOperand(expr.operand, context);
+
+        switch (expr.op) {
+            case 'abs':
+                return Math.abs(operandValue as number);
+            case 'sqrt':
+                return Math.sqrt(operandValue as number);
+            case 'not':
+                return !operandValue;
+            default:
+                throw new Error(`Unknown unary operation: ${expr.op}`);
+        }
+    }
+
+    private evaluateBinaryOperation(
+        expr: { op: string; left: string | number; right: string | number },
+        context: ExecutionContext,
+    ): number {
+        const leftValue = this.resolveOperand(expr.left, context);
+        const rightValue = this.resolveOperand(expr.right, context);
+
+        switch (expr.op) {
+            case 'add':
+                return (leftValue as number) + (rightValue as number);
+            case 'subtract':
+                return (leftValue as number) - (rightValue as number);
+            case 'multiply':
+                return (leftValue as number) * (rightValue as number);
+            case 'divide':
+                return (leftValue as number) / (rightValue as number);
+            default:
+                throw new Error(`Unknown arithmetic operation: ${expr.op}`);
+        }
     }
 }

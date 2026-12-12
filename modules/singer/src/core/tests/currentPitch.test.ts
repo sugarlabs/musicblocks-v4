@@ -117,6 +117,40 @@ describe('class CurrentPitch', () => {
             scalarPitch.applyScalarTransposition(1);
             expect(scalarPitch.genericName).toBe('n2');
         });
+
+        test('Throw an ItemNotFoundError for an unknown note name', () => {
+            const unknown = new CurrentPitch();
+
+            expect(() => unknown.setPitch('xyz', 4)).toThrow(
+                expect.objectContaining({
+                    name: 'ItemNotFoundError',
+                    message: 'Pitch name xyz not found.',
+                }),
+            );
+        });
+
+        test('Throw for an empty note name', () => {
+            expect(() => new CurrentPitch().setPitch('', 4)).toThrow('not found');
+        });
+
+        test('Leave the current pitch unchanged when the note name is unknown', () => {
+            const unchanged = new CurrentPitch();
+
+            expect(() => unchanged.setPitch('xyz', 5)).toThrow();
+            expect(unchanged.genericName).toBe('n7');
+            expect(unchanged.semitoneIndex).toBe(7);
+            expect(unchanged.octave).toBe(4);
+            expect(Math.round(unchanged.freq)).toBe(392);
+        });
+
+        test('Still accept known note names after an unknown note name was rejected', () => {
+            const recovered = new CurrentPitch();
+
+            expect(() => recovered.setPitch('xyz', 4)).toThrow();
+            recovered.setPitch('a', 4);
+            expect(recovered.genericName).toBe('n9');
+            expect(Math.round(recovered.freq)).toBe(440);
+        });
     });
 
     describe('Test scalar step', () => {

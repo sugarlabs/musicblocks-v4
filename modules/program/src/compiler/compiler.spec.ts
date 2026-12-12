@@ -17,6 +17,8 @@ import { BinaryOperatorExpression } from '../ast/expression/BinaryOperatorExpres
 import { ArrayExpression } from '../ast/expression/ArrayExpression';
 import { createMusicBlocksProgram } from '../examples/MusicBlocksProgram';
 import { createMusicBlocksProgram2 } from '../examples/MusicBlocksProgram2';
+import { IRInterpreter } from '../../../runtime/src/interpreter/interpreter';
+import { CompareJumpInstruction } from '../../../runtime/src/interpreter/instructions/compare-jump-instruction';
 
 describe('Compiler', () => {
     let compiler: Compiler;
@@ -172,6 +174,77 @@ describe('Compiler', () => {
             expect(instructions[0].constructor.name).toBe('SymDeclareInstruction');
             expect(instructions[1].constructor.name).toBe('SymAssignInstruction');
         }
+    });
+
+    it('should evaluate nested binary operations instead of replacing them with 0', () => {
+        // let a = 3; let result = (2 + 3) * a;
+        const program = new ProgramDeclaration([
+            new ThreadFunctionDeclaration(
+                new Block([
+                    new VariableDeclarationStatement(
+                        new IdentifierExpression('a'),
+                        new NumericLiteralExpression(3),
+                    ),
+                    new VariableDeclarationStatement(
+                        new IdentifierExpression('result'),
+                        new BinaryOperatorExpression(
+                            'multiply',
+                            new BinaryOperatorExpression(
+                                'add',
+                                new NumericLiteralExpression(2),
+                                new NumericLiteralExpression(3),
+                            ),
+                            new IdentifierExpression('a'),
+                        ),
+                    ),
+                ]),
+            ),
+        ]);
+
+        const interpreter = new IRInterpreter();
+        interpreter.load(compiler.compile(program));
+        interpreter.run();
+
+        expect(interpreter.getContext()!.valueStore.getValue('result')).toBe(15);
+    });
+
+    it('should evaluate nested operands of a comparison', () => {
+        // if (1 + 2 > 2) { }
+        const program = new ProgramDeclaration([
+            new ThreadFunctionDeclaration(
+                new Block([
+                    new BranchStatement([
+                        {
+                            test: new BinaryOperatorExpression(
+                                'greaterThan',
+                                new BinaryOperatorExpression(
+                                    'add',
+                                    new NumericLiteralExpression(1),
+                                    new NumericLiteralExpression(2),
+                                ),
+                                new NumericLiteralExpression(2),
+                            ),
+                            body: new Block([]),
+                        },
+                    ]),
+                ]),
+            ),
+        ]);
+
+        const irProgram = compiler.compile(program);
+        const compare = irProgram.functions
+            .get('start1')!
+            .blocks[0].instructions.find((i) => i instanceof CompareJumpInstruction) as
+            | CompareJumpInstruction
+            | undefined;
+        expect(compare).toBeDefined();
+        expect(compare!.operand1).not.toBe(0);
+
+        const interpreter = new IRInterpreter();
+        interpreter.load(irProgram);
+        interpreter.run();
+
+        expect(interpreter.getContext()!.valueStore.getValue(compare!.operand1)).toBe(3);
     });
 
     it('should compile multiple thread functions with different names', () => {

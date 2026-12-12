@@ -79,6 +79,7 @@ function canTakeChild(
 function resolvePrevOntoTab(
     dragged: TowerState,
     { space, connectors, towers }: ResolveStatementConnectionParams,
+    onlyBlocked = false,
 ): StatementConnection | null {
     const child = dragged.root;
     if (child.kind !== 'statement') return null;
@@ -104,7 +105,8 @@ function resolvePrevOntoTab(
         const parent = findNode(host.root, meta.brickId);
         if (parent === null || parent.kind !== 'statement') continue;
 
-        if (!canTakeChild(parent, meta.type, child)) continue;
+        const canTake = canTakeChild(parent, meta.type, child);
+        if (onlyBlocked ? canTake : !canTake) continue;
 
         const tab = parent.model.getConnectorCoords()[meta.type];
         if (!tab) continue;
@@ -149,6 +151,20 @@ export function resolveStatementConnection(
     const hangBelow = resolvePrevOntoTab(dragged, params);
 
     return hangBelow;
+}
+
+/**
+ * Preview-only lookup for the nearest blocked statement socket within snap distance (occupied
+ * `nestedNext`, or occupied `next` when the dragged tower has no free tail), so the snap hint
+ * overlay can show invalid-target feedback without allowing a drop to connect.
+ */
+export function resolveBlockedStatementConnection(
+    params: ResolveStatementConnectionParams,
+): StatementConnection | null {
+    const dragged = params.towers[params.draggedTowerId];
+    if (!dragged) return null;
+
+    return resolvePrevOntoTab(dragged, params, true);
 }
 
 /**

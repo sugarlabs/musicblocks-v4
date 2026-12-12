@@ -23,10 +23,12 @@ vi.mock('@/stores/brick', () => ({
 
 vi.mock('@/utils/statement-connect', () => ({
     resolveStatementConnection: vi.fn(),
+    resolveBlockedStatementConnection: vi.fn(),
 }));
 
 vi.mock('@/utils/argument-connect', () => ({
     resolveArgumentConnection: vi.fn(),
+    resolveBlockedArgumentConnection: vi.fn(),
 }));
 
 // Dummy model factory to mock brick models
@@ -118,6 +120,8 @@ describe('snap-preview-calculator', () => {
     it('resolveCandidateConnection returns null if no connections found', () => {
         (statementConnect.resolveStatementConnection as Mock).mockReturnValue(null);
         (argumentConnect.resolveArgumentConnection as Mock).mockReturnValue(null);
+        (statementConnect.resolveBlockedStatementConnection as Mock).mockReturnValue(null);
+        (argumentConnect.resolveBlockedArgumentConnection as Mock).mockReturnValue(null);
 
         const result = resolveCandidateConnection('dragged1', useWorkspaceStore.getState());
         expect(result).toBeNull();
@@ -173,5 +177,52 @@ describe('snap-preview-calculator', () => {
         expect(result).not.toBeNull();
         expect(result!.target.type).toBe('argument');
         expect(result!.target.distance).toBe(5);
+    });
+
+    it('resolveCandidateConnection returns isValid: false with null snapPosition for a blocked socket', () => {
+        (statementConnect.resolveStatementConnection as Mock).mockReturnValue(null);
+        (argumentConnect.resolveArgumentConnection as Mock).mockReturnValue(null);
+        (statementConnect.resolveBlockedStatementConnection as Mock).mockReturnValue(null);
+
+        const parentModel = createMockModel(2, { inputs: [{ x: 10, y: 20 }] });
+        parentModel.id = 'parent-id';
+        (argumentConnect.resolveBlockedArgumentConnection as Mock).mockReturnValue({
+            hostTowerId: 'tower1',
+            parent: { model: parentModel },
+            child: { model: createMockModel(2, { output: { x: 0, y: 0 } }) },
+            slotIndex: 0,
+            distance: 4,
+        });
+
+        const result = resolveCandidateConnection('dragged1', useWorkspaceStore.getState());
+
+        expect(result).not.toBeNull();
+        expect(result!.isValid).toBe(false);
+        expect(result!.snapPosition).toBeNull();
+        expect(result!.target.type).toBe('argument');
+        expect(result!.target.distance).toBe(4);
+    });
+
+    it('resolveCandidateConnection prefers a valid candidate over a closer blocked socket', () => {
+        const parentModel = createMockModel(2, { next: { x: 10, y: 20 } });
+        parentModel.id = 'parent-id';
+        (statementConnect.resolveStatementConnection as Mock).mockReturnValue({
+            hostTowerId: 'tower1',
+            parent: { model: parentModel },
+            child: { model: createMockModel(2, { prev: { x: 0, y: 0 } }) },
+            socket: 'next',
+            distance: 25,
+        });
+        (argumentConnect.resolveArgumentConnection as Mock).mockReturnValue(null);
+        (argumentConnect.resolveBlockedArgumentConnection as Mock).mockReturnValue({
+            distance: 2,
+        });
+
+        const result = resolveCandidateConnection('dragged1', useWorkspaceStore.getState());
+
+        expect(result).not.toBeNull();
+        expect(result!.isValid).toBe(true);
+        expect(result!.target.type).toBe('statement');
+        expect(result!.target.distance).toBe(25);
     });
 });

@@ -64,6 +64,28 @@ describe('useConnectionPreviewStore', () => {
         expect(state1).toBe(state2);
     });
 
+    it('updates centroid when moving between two invalid targets on the same brick', () => {
+        const base = {
+            draggedTowerId: 'tower1',
+            targetTowerId: 'tower2',
+            targetBrickId: 'brick1',
+            type: 'argument' as const,
+            distance: 5,
+        };
+
+        useConnectionPreviewStore
+            .getState()
+            .setPreviewTarget({ ...base, centroid: { x: 10, y: 20 } }, false, null);
+        useConnectionPreviewStore
+            .getState()
+            .setPreviewTarget({ ...base, centroid: { x: 40, y: 20 } }, false, null);
+
+        expect(useConnectionPreviewStore.getState().activeTarget?.centroid).toEqual({
+            x: 40,
+            y: 20,
+        });
+    });
+
     it('should set and clear disconnect shadow', () => {
         const store = useConnectionPreviewStore.getState();
         const shadow = {

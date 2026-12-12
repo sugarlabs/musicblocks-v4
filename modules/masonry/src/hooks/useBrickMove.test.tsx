@@ -7,13 +7,17 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRef } from 'react';
 
-import { makeEmptyStatement } from '@/mocks/tower';
+import { SnapHintOverlay } from '@/components/Workspace/SnapHintOverlay';
+import { makeEmptyExpression, makeEmptyStatement, makeEmptyValue } from '@/mocks/tower';
 import { useBrickLayoutStore } from '@/stores/brick';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { useTrashStore } from '@/stores/trash';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { joinArg } from '@/utils/argument-connect';
 import { AUTO_PAN_MAX_STEP, DRAG_CLICK_SUPPRESSION_MS } from '@/utils/constants';
+import { joinStatement } from '@/utils/statement-connect';
+import { traverseTopDown } from '@/utils/tower-traversal';
 
 import { useBrickMove } from './useBrickMove';
 
@@ -441,5 +445,210 @@ describe('useBrickMove drag-to-click suppression', () => {
     dragBrick();
 
     expect(result.current()).toBe(true);
+  });
+});
+
+describe('useBrickMove occupied socket feedback', () => {
+  const CANVAS_RECT = { left: 0, top: 0, right: 1200, bottom: 900, width: 1200, height: 900 };
+
+  function mountDraggedTower(brickId: string) {
+    const brick = document.createElement('div');
+    const canvas = document.createElement('div');
+    canvas.getBoundingClientRect = () => CANVAS_RECT as DOMRect;
+    document.body.append(brick, canvas);
+
+    const hook = renderHook(() => useBrickMove(brickId, { current: brick }, { current: canvas }));
+    return { brick, canvas, hook };
+  }
+
+  function syncWorkspaceTowers() {
+    const store = useWorkspaceStore.getState();
+    const coords: Record<string, { x: number; y: number }> = {};
+    for (const [towerId, tower] of Object.entries(store.towers)) {
+      tower.root.model.computeOutline();
+      traverseTopDown(tower.root, tower.position);
+      coords[tower.root.model.id] = tower.position;
+      store.syncStatementConnectors(towerId, tower.root);
+      store.syncArgumentConnectors(towerId, tower.root);
+    }
+    useBrickLayoutStore.setState({ coords });
+  }
+
+  beforeEach(() => {
+    interactableMock.draggable.mockClear();
+    interactableMock.unset.mockClear();
+    interactMock.mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    useWorkspaceStore.setState({
+      towers: {},
+      statementConnectors: {},
+      argumentConnectors: {},
+    });
+    useBrickLayoutStore.setState({ mounted: {}, coords: {} });
+    useTrashStore.setState({ isHovered: false, bounds: null });
+    useWorkspaceViewportStore.setState({ offset: { x: 0, y: 0 } });
+    useConnectionPreviewStore.setState({
+      activeTarget: null,
+      isValid: false,
+      snapPosition: null,
+      disconnectShadow: null,
+    });
+    document.body.innerHTML = '';
+  });
+
+  it('shows red hint on an occupied argument slot, refuses the join on release, and clears preview', () => {
+    const host = makeEmptyExpression('host', 1);
+    const existing = makeEmptyValue('existing');
+    joinArg({ parent: host, child: existing, slotIndex: 0 });
+    const dragged = makeEmptyValue('dragged');
+
+    useWorkspaceStore.setState({
+      towers: {
+        'host-tower': { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+        'dragged-tower': { id: 'dragged-tower', root: dragged, position: { x: 100, y: 100 } },
+      },
+    });
+    syncWorkspaceTowers();
+
+    const { hook } = mountDraggedTower('dragged');
+    const input = host.model.getConnectorCoords().inputs[0]!;
+    const output = dragged.model.getConnectorCoords().output!;
+    const targetX = 500 + input.x - output.x;
+    const targetY = 500 + input.y - output.y;
+
+    act(() => {
+      dragListeners().start({});
+      dragListeners().move({
+        dx: targetX - 100,
+        dy: targetY - 100,
+        clientX: targetX,
+        clientY: targetY,
+      });
+    });
+
+    const preview = useConnectionPreviewStore.getState();
+    expect(preview.activeTarget).not.toBeNull();
+    expect(preview.activeTarget?.targetBrickId).toBe('host');
+    expect(preview.isValid).toBe(false);
+    expect(preview.snapPosition).toBeNull();
+
+    const { getByTestId } = render(<SnapHintOverlay />);
+    expect(getByTestId('snap-hint-overlay').style.backgroundColor).toBe('rgba(239, 68, 68, 0.4)');
+
+    act(() => {
+      dragListeners().end({ clientX: targetX, clientY: targetY });
+    });
+
+    expect(host.args[0]).toBe(existing);
+    expect(Object.keys(useWorkspaceStore.getState().towers)).toEqual(
+      expect.arrayContaining(['host-tower', 'dragged-tower']),
+    );
+    expect(useConnectionPreviewStore.getState().activeTarget).toBeNull();
+
+    hook.unmount();
+  });
+
+  it('moves the red hint when dragging between two occupied slots on the same brick', () => {
+    const host = makeEmptyExpression('host', 2);
+    const existing0 = makeEmptyValue('existing0');
+    const existing1 = makeEmptyValue('existing1');
+    joinArg({ parent: host, child: existing0, slotIndex: 0 });
+    joinArg({ parent: host, child: existing1, slotIndex: 1 });
+    const dragged = makeEmptyValue('dragged');
+
+    useWorkspaceStore.setState({
+      towers: {
+        'host-tower': { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+        'dragged-tower': { id: 'dragged-tower', root: dragged, position: { x: 100, y: 100 } },
+      },
+    });
+    syncWorkspaceTowers();
+
+    const { hook } = mountDraggedTower('dragged');
+    const inputs = host.model.getConnectorCoords().inputs;
+    const slot0 = inputs[0]!;
+    const slot1 = inputs[1]!;
+    const output = dragged.model.getConnectorCoords().output!;
+
+    const pos0 = { x: 500 + slot0.x - output.x, y: 500 + slot0.y - output.y };
+    const pos1 = { x: 500 + slot1.x - output.x, y: 500 + slot1.y - output.y };
+
+    act(() => {
+      dragListeners().start({});
+      dragListeners().move({
+        dx: pos0.x - 100,
+        dy: pos0.y - 100,
+        clientX: pos0.x,
+        clientY: pos0.y,
+      });
+    });
+
+    const firstCentroid = useConnectionPreviewStore.getState().activeTarget?.centroid;
+    expect(firstCentroid).toEqual({ x: 500 + slot0.x, y: 500 + slot0.y });
+
+    act(() => {
+      dragListeners().move({
+        dx: pos1.x - pos0.x,
+        dy: pos1.y - pos0.y,
+        clientX: pos1.x,
+        clientY: pos1.y,
+      });
+    });
+
+    const secondState = useConnectionPreviewStore.getState();
+    expect(secondState.isValid).toBe(false);
+    expect(secondState.activeTarget?.centroid).toEqual({ x: 500 + slot1.x, y: 500 + slot1.y });
+
+    act(() => {
+      dragListeners().end({ clientX: pos1.x, clientY: pos1.y });
+    });
+    hook.unmount();
+  });
+
+  it('keeps seam insertion into an occupied next socket valid and joins on release', () => {
+    const host = makeEmptyStatement('host', 0);
+    const existing = makeEmptyStatement('existing', 0);
+    joinStatement({ parent: host, child: existing, socket: 'next' });
+    const dragged = makeEmptyStatement('dragged', 0);
+
+    useWorkspaceStore.setState({
+      towers: {
+        'host-tower': { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+        'dragged-tower': { id: 'dragged-tower', root: dragged, position: { x: 100, y: 100 } },
+      },
+    });
+    syncWorkspaceTowers();
+
+    const { hook } = mountDraggedTower('dragged');
+    const next = host.model.getConnectorCoords().next!;
+    const prev = dragged.model.getConnectorCoords().prev!;
+    const targetX = 500 + next.x - prev.x;
+    const targetY = 500 + next.y - prev.y;
+
+    act(() => {
+      dragListeners().start({});
+      dragListeners().move({
+        dx: targetX - 100,
+        dy: targetY - 100,
+        clientX: targetX,
+        clientY: targetY,
+      });
+    });
+
+    expect(useConnectionPreviewStore.getState().isValid).toBe(true);
+
+    act(() => {
+      dragListeners().end({ clientX: targetX, clientY: targetY });
+    });
+
+    expect(host.next).toBe(dragged);
+    expect(dragged.next).toBe(existing);
+    expect(useWorkspaceStore.getState().towers['dragged-tower']).toBeUndefined();
+    expect(useConnectionPreviewStore.getState().activeTarget).toBeNull();
+
+    hook.unmount();
   });
 });

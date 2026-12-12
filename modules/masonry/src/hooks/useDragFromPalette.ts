@@ -198,8 +198,9 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     const drag = dragRef.current;
                     dragRef.current = null;
 
-                    // Ghost goes away on drop and cancel alike.
+                    // Ghost and snap preview go away on drop and cancel alike.
                     if (ghostRef.current) ghostRef.current.style.display = 'none';
+                    useConnectionPreviewStore.getState().clearPreviewTarget();
                     endDrag(wasMoved);
 
                     const canvas = canvasRef.current;
@@ -240,8 +241,6 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                         root: wrapAsRootNode(model),
                         position,
                     });
-
-                    useConnectionPreviewStore.getState().clearPreviewTarget();
 
                     if (!tryConnect(newTowerId)) {
                         const rootNode = useWorkspaceStore.getState().towers[newTowerId]?.root;

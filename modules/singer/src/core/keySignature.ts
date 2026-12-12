@@ -1447,12 +1447,17 @@ export default class KeySignature implements IKeySignature {
 
         // Since the startingPitch was not in the scale, we need to
         // account for its distance from the closestNote.
+        // The steps were counted from the closest note, which can sit across the
+        // octave line from the starting pitch (B snaps up to C); carry that octave.
+        deltaOctave += Math.floor(
+            (this._noteNames.indexOf(genericPitch) + distance) / this._noteNames.length,
+        );
         let i = this._noteNames.indexOf(genericNewNote) - distance;
         if (i > this._noteNames.length - 1) {
             deltaOctave += 1;
             i -= this._noteNames.length;
         } else if (i < 0) {
-            deltaOctave += 1;
+            deltaOctave -= 1;
             i += this._noteNames.length;
         }
         return [

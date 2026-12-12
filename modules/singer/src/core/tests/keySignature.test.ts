@@ -99,6 +99,31 @@ describe('Key Signature', () => {
         }
     });
 
+    test('scalar transform keeps a pitch outside the scale in its octave', () => {
+        const aMinor = new KeySignature('minor', 'a');
+        expect(aMinor.scalarTransform('g#', 2)).toEqual(['b', 0]);
+        expect(aMinor.scalarTransform('g#', -5)).toEqual(['b', -1]);
+        const cMinor = new KeySignature('minor', 'c');
+        expect(cMinor.scalarTransform('b', 1)).toEqual(['db', 1]);
+        expect(cMinor.scalarTransform('b', -7)).toEqual(['b', -1]);
+
+        const chromatic = ['c', 'c#', 'd', 'eb', 'e', 'f', 'f#', 'g', 'ab', 'a', 'bb', 'b'];
+        for (const key of ['c', 'd', 'eb', 'f#', 'a', 'bb']) {
+            for (const mode of ['major', 'minor', 'dorian', 'harmonic minor']) {
+                const ks = new KeySignature(mode, key);
+                for (const pitch of chromatic) {
+                    // Fewer steps than the mode has can never move a whole octave or more.
+                    for (const steps of [-6, -2, -1, 1, 2, 6]) {
+                        const [newPitch, deltaOctave] = ks.scalarTransform(pitch, steps);
+                        const semitones = ks.semitoneDistance(pitch, 4, newPitch, 4 + deltaOctave);
+                        expect(Math.sign(semitones)).toBe(Math.sign(steps));
+                        expect(Math.abs(semitones)).toBeLessThan(12);
+                    }
+                }
+            }
+        }
+    });
+
     test('semitone distance', () => {
         const ks = new KeySignature('major', 'c');
         expect(ks.semitoneDistance('g', 4, 'c', 4)).toBe(-7);

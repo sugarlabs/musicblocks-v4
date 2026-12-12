@@ -510,31 +510,8 @@ export class Parser {
             throw new Error('No compilation context available');
         }
 
-        let leftOperand: string | number;
-        if (expression.left.type === 'IdentifierExpression') {
-            const leftTemp = this.generateTempVar();
-            const leftName = (expression.left as unknown as { name: string }).name;
-            const queryLeft = new SymQueryInstruction(leftName, leftTemp);
-            this.context.currentBlock.instructions.push(queryLeft);
-            leftOperand = leftTemp;
-        } else if (expression.left.type === 'NumericLiteralExpression') {
-            leftOperand = (expression.left as unknown as { value: number }).value;
-        } else {
-            leftOperand = 0;
-        }
-
-        let rightOperand: string | number;
-        if (expression.right.type === 'IdentifierExpression') {
-            const rightTemp = this.generateTempVar();
-            const rightName = (expression.right as unknown as { name: string }).name;
-            const queryRight = new SymQueryInstruction(rightName, rightTemp);
-            this.context.currentBlock.instructions.push(queryRight);
-            rightOperand = rightTemp;
-        } else if (expression.right.type === 'NumericLiteralExpression') {
-            rightOperand = (expression.right as unknown as { value: number }).value;
-        } else {
-            rightOperand = 0;
-        }
+        const leftOperand = this.compileOperand(expression.left);
+        const rightOperand = this.compileOperand(expression.right);
 
         const operation = {
             op: expression.operator,
@@ -544,6 +521,30 @@ export class Parser {
 
         const assignInstruction = new SymAssignInstruction(targetVariable, operation);
         this.context.currentBlock.instructions.push(assignInstruction);
+    }
+
+    /**
+     * Compiles one operand of a binary operation or comparison.
+     * Numeric literals are used inline. Any other expression, including nested
+     * operations, is evaluated into a temp variable whose name is returned.
+     */
+    private compileOperand(expression: ASTNodeBase): string | number {
+        if (!this.context) {
+            throw new Error('No compilation context available');
+        }
+
+        if (expression.type === 'NumericLiteralExpression') {
+            return (expression as unknown as { value: number }).value;
+        }
+
+        const temp = this.generateTempVar();
+        if (expression.type === 'IdentifierExpression') {
+            const name = (expression as unknown as { name: string }).name;
+            this.context.currentBlock.instructions.push(new SymQueryInstruction(name, temp));
+        } else {
+            this.compileExpression(expression, temp);
+        }
+        return temp;
     }
 
     private compileBlock(node: Block): void {
@@ -664,31 +665,8 @@ export class Parser {
             throw new Error('No compilation context available');
         }
 
-        let leftOperand: string | number;
-        if (expression.left.type === 'IdentifierExpression') {
-            const leftTemp = this.generateTempVar();
-            const leftName = (expression.left as unknown as { name: string }).name;
-            const queryLeft = new SymQueryInstruction(leftName, leftTemp);
-            this.context.currentBlock.instructions.push(queryLeft);
-            leftOperand = leftTemp;
-        } else if (expression.left.type === 'NumericLiteralExpression') {
-            leftOperand = (expression.left as unknown as { value: number }).value;
-        } else {
-            leftOperand = 0;
-        }
-
-        let rightOperand: string | number;
-        if (expression.right.type === 'IdentifierExpression') {
-            const rightTemp = this.generateTempVar();
-            const rightName = (expression.right as unknown as { name: string }).name;
-            const queryRight = new SymQueryInstruction(rightName, rightTemp);
-            this.context.currentBlock.instructions.push(queryRight);
-            rightOperand = rightTemp;
-        } else if (expression.right.type === 'NumericLiteralExpression') {
-            rightOperand = (expression.right as unknown as { value: number }).value;
-        } else {
-            rightOperand = 0;
-        }
+        const leftOperand = this.compileOperand(expression.left);
+        const rightOperand = this.compileOperand(expression.right);
 
         const compareJumpInstruction = new CompareJumpInstruction(
             expression.operator,

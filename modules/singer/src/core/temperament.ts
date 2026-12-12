@@ -559,34 +559,39 @@ export default class Temperament implements ITemperament {
      * Thrown if the temperament name is not recognized.
      */
     public generate(name: string): void {
-        this._name = name.toLowerCase();
+        const normalizedName = name.toLowerCase();
 
-        if (Object.prototype.hasOwnProperty.call(Temperament.EQUAL_DIVISIONS, this._name)) {
+        if (Object.prototype.hasOwnProperty.call(Temperament.EQUAL_DIVISIONS, normalizedName)) {
             this._ratios = {};
             this._intervals = [];
-            this.generateEqualTemperament(Temperament.EQUAL_DIVISIONS[this._name]);
+            this.generateEqualTemperament(Temperament.EQUAL_DIVISIONS[normalizedName]);
             return;
         }
 
         let ratios: { [key: string]: number }, intervals: string[];
-        if (this._name === 'third comma meantone' || this._name === '1/3 comma meantone') {
+        if (normalizedName === 'third comma meantone' || normalizedName === '1/3 comma meantone') {
             intervals = [...Temperament.THIRD_COMMA_MEANTONE_INTERVALS];
             ratios = Temperament.THIRD_COMMA_MEANTONE_RATIOS;
-        } else if (this._name === 'quarter comma meantone' || this._name === '1/4 comma meantone') {
+        } else if (
+            normalizedName === 'quarter comma meantone' ||
+            normalizedName === '1/4 comma meantone'
+        ) {
             intervals = [...Temperament.QUARTER_COMMA_MEANTONE_INTERVALS];
             ratios = Temperament.QUARTER_COMMA_MEANTONE_RATIOS;
         } else {
             intervals = [...Temperament.DEFAULT_INTERVALS];
-            if (this._name === 'equal') {
+            if (normalizedName === 'equal') {
                 ratios = Temperament.TWELVE_TONE_EQUAL_RATIOS;
-            } else if (this._name === 'just intonation') {
+            } else if (normalizedName === 'just intonation') {
                 ratios = Temperament.JUST_INTONATION_RATIOS;
-            } else if (this._name === 'pythagorean') {
+            } else if (normalizedName === 'pythagorean') {
                 ratios = Temperament.PYTHAGOREAN_RATIOS;
             } else {
                 throw new InvalidArgumentError(`Unknown temperament '${name}'.`);
             }
         }
+
+        this._name = normalizedName;
 
         this._ratios = ratios;
         this._intervals = intervals;
@@ -620,6 +625,8 @@ export default class Temperament implements ITemperament {
             nsteps = 1;
         }
         this._name = `equal_${nsteps}`; // By convention, start the name with 'equal'.
+        this._ratios = {};
+        this._intervals = [];
         this._octaveLength = nsteps;
         this._freqs = [this._baseFrequency];
 
@@ -654,6 +661,8 @@ export default class Temperament implements ITemperament {
         name = 'custom',
     ): void {
         this._name = name;
+        this._ratios = {};
+        this._intervals = [];
         this._octaveLength = intervals.length;
         this._freqs = [this._baseFrequency];
 

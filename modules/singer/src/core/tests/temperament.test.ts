@@ -127,8 +127,17 @@ describe('class Temperament', () => {
             expect(() => new Temperament('equal99')).toThrow(InvalidArgumentError);
             expect(() => new Temperament('toString')).toThrow(InvalidArgumentError);
 
-            const t = new Temperament();
+            const t = new Temperament('just intonation');
+            const prevFreqs = [...t.freqs];
             expect(() => t.generate('unknown')).toThrow(InvalidArgumentError);
+            expect(t.name).toBe('just intonation');
+            expect(t.freqs).toStrictEqual(prevFreqs);
+        });
+
+        test('Calling tune after generateEqualTemperament does not throw on internal name', () => {
+            const t = new Temperament();
+            t.generateEqualTemperament(24);
+            expect(() => t.tune('c', 0, 20)).not.toThrow();
         });
 
         test.each([

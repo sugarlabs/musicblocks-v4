@@ -8,6 +8,7 @@
 
 import Temperament from '../temperament';
 import { PitchTuple } from '../../@types/temperament';
+import { InvalidArgumentError } from '../errors';
 
 describe('class Temperament', () => {
     describe('Temperament generation', () => {
@@ -120,12 +121,57 @@ describe('class Temperament', () => {
             expect(t.noteNames.length).toBe(24);
         });
 
-        test("Generate 'equal 24' temperament instance when 'Invalid' temperament is provided and verify frequencies", () => {
-            const t = new Temperament('Invalid');
+        test('Throw InvalidArgumentError when an unknown temperament name is provided', () => {
+            expect(() => new Temperament('Invalid')).toThrow(InvalidArgumentError);
+            expect(() => new Temperament('')).toThrow(InvalidArgumentError);
+            expect(() => new Temperament('equal99')).toThrow(InvalidArgumentError);
+            expect(() => new Temperament('toString')).toThrow(InvalidArgumentError);
+
+            const t = new Temperament('just intonation');
+            const prevFreqs = [...t.freqs];
+            expect(() => t.generate('unknown')).toThrow(InvalidArgumentError);
+            expect(t.name).toBe('just intonation');
+            expect(t.freqs).toStrictEqual(prevFreqs);
+        });
+
+        test('Calling tune after generateEqualTemperament does not throw on internal name', () => {
+            const t = new Temperament();
             t.generateEqualTemperament(24);
-            const f: number[] = t.freqs;
-            expect(Number(f[42].toFixed(2))).toBe(55.0); // A1
-            expect(t.noteNames.length).toBe(24);
+            expect(() => t.tune('c', 0, 20)).not.toThrow();
+        });
+
+        test.each([
+            ['equal5', 5],
+            ['equal7', 7],
+            ['equal17', 17],
+            ['equal19', 19],
+            ['equal31', 31],
+        ])("Accept v3 equal temperament name '%s' (%i steps)", (name, steps) => {
+            const t = new Temperament(name);
+            expect(t.numberOfSemitonesInOctave).toBe(steps);
+            expect(t.noteNames.length).toBe(steps);
+            expect(t.freqs[steps] / t.freqs[0]).toBeCloseTo(2, 10);
+        });
+
+        test("Accept v3 capitalized 'Pythagorean' temperament name", () => {
+            const v3 = new Temperament('Pythagorean');
+            const v4 = new Temperament('pythagorean');
+            expect(v3.freqs).toStrictEqual(v4.freqs);
+            expect(v3.noteNames).toStrictEqual(v4.noteNames);
+        });
+
+        test("Accept v3 '1/3 comma meantone' temperament name", () => {
+            const v3 = new Temperament('1/3 comma meantone');
+            const v4 = new Temperament('third comma meantone');
+            expect(v3.freqs).toStrictEqual(v4.freqs);
+            expect(v3.noteNames.length).toBe(19);
+        });
+
+        test("Accept v3 '1/4 comma meantone' temperament name", () => {
+            const v3 = new Temperament('1/4 comma meantone');
+            const v4 = new Temperament('quarter comma meantone');
+            expect(v3.freqs).toStrictEqual(v4.freqs);
+            expect(v3.noteNames.length).toBe(21);
         });
 
         test('Generate custom temperament instance and verify frequencies', () => {

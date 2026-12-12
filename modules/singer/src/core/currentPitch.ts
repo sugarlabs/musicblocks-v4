@@ -121,6 +121,10 @@ export default class CurrentPitch implements ICurrentPitch {
      * @param pitchName - The new pitch as a frequency (float), or a modal index (int) and octave or
      * note name (str) and octave. Note names can be "n7", "g", "sol", or, if defined, a custom name.
      * @param octave - The new octave (not needed when pitch is specified by frequency).
+     *
+     * @throws {ItemNotFoundDefaultError<string>}
+     * Thrown if `pitchName` is a string that is not a known note name. The current pitch is left
+     * unchanged.
      */
     public setPitch(pitchName: number | string, octave = 4): void {
         if (typeof pitchName === 'number') {
@@ -158,12 +162,8 @@ export default class CurrentPitch implements ICurrentPitch {
                 }
             }
         } else if (typeof pitchName === 'string') {
-            // Assume it is a name of some sort.
-            try {
-                this._genericName = this._ks.convertToGenericNoteName(pitchName);
-            } catch (err) {
-                this._genericName = (err as ItemNotFoundDefaultError<string>).defaultValue;
-            }
+            // Assume it is a name of some sort. An unknown name throws instead of falling back.
+            this._genericName = this._ks.convertToGenericNoteName(pitchName);
             this._semitoneIndex = this._t.getModalIndex(this._genericName);
             this._octave =
                 this._t.numberOfSemitonesInOctave === 12

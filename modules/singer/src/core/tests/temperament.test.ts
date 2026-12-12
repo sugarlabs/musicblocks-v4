@@ -7,6 +7,7 @@
  */
 
 import Temperament from '../temperament';
+import KeySignature from '../keySignature';
 import { PitchTuple } from '../../@types/temperament';
 
 describe('class Temperament', () => {
@@ -168,6 +169,137 @@ describe('class Temperament', () => {
             expect(() => {
                 t.tune('z', 4, 441.0);
             }).toThrowError("Pitch 'z' not found.");
+        });
+    });
+
+    describe('Tuning temperaments that are not 12 notes', () => {
+        /** Each frequency divided by the first one: tuning should not change these. */
+        const shape = (t: Temperament): number[] => t.freqs.map((freq) => freq / t.freqs[0]);
+
+        const expectSameShape = (before: number[], after: number[]) => {
+            expect(after.length).toBe(before.length);
+            after.forEach((ratio, i) => expect(ratio).toBeCloseTo(before[i], 9));
+        };
+
+        test('19 equal keeps its 19 notes and A4 lands on 440 Hz', () => {
+            const t = new Temperament();
+            t.generateEqualTemperament(19);
+            const before = shape(t);
+
+            t.tune('a', 4, 440);
+            expect(t.name).toBe('equal_19');
+            expect(t.numberOfSemitonesInOctave).toBe(19);
+            expect(t.noteNames.length).toBe(19);
+            // A is step 14 of 19, as in Music Blocks v3.
+            expect(t.freqs[4 * 19 + 14]).toBeCloseTo(440, 9);
+            expectSameShape(before, shape(t));
+        });
+
+        test('quarter comma meantone tunes A4 on its major 6', () => {
+            const t = new Temperament('quarter comma meantone');
+            const before = shape(t);
+
+            t.tune('a', 4, 440);
+            expect(t.numberOfSemitonesInOctave).toBe(21);
+            expect(t.freqs[4 * 21 + 15]).toBeCloseTo(440, 9);
+            expectSameShape(before, shape(t));
+
+            t.tune('a', 4, 441);
+            expect(t.freqs[4 * 21 + 15]).toBeCloseTo(441, 9);
+            expectSameShape(before, shape(t));
+        });
+
+        test('third comma meantone tunes A4 on its major 6', () => {
+            const t = new Temperament('third comma meantone');
+            const before = shape(t);
+
+            t.tune('a', 4, 440);
+            expect(t.numberOfSemitonesInOctave).toBe(19);
+            expect(t.freqs[4 * 19 + 14]).toBeCloseTo(440, 9);
+            expectSameShape(before, shape(t));
+        });
+
+        test('Cb4 is counted from the octave below and B#4 from its own octave', () => {
+            const t = new Temperament();
+
+            // Cb4 sounds as B3 and B#4 as C5.
+            t.tune('cb', 4, 250);
+            expect(t.freqs[4 * 12 - 1]).toBeCloseTo(250, 9);
+
+            t.tune('b#', 4, 520);
+            expect(t.freqs[5 * 12]).toBeCloseTo(520, 9);
+        });
+
+        test('21-note layouts tune the step KeySignature plays for each name', () => {
+            const ks = new KeySignature('major', 'c', 21);
+            const quarterComma = new Temperament('quarter comma meantone');
+            const equal21 = new Temperament();
+            equal21.generateEqualTemperament(21);
+
+            for (const t of [quarterComma, equal21]) {
+                for (const pitch of ['a', 'e#', 'fb', 'b#', 'cb']) {
+                    t.tune(pitch, 4, 300);
+                    const step = t.getModalIndex(ks.convertToGenericNoteName(pitch));
+                    expect(t.freqs[4 * 21 + step]).toBeCloseTo(300, 9);
+                }
+            }
+        });
+
+        test('third comma meantone tunes E# and B# on the steps that share their ratios', () => {
+            const t = new Temperament('third comma meantone');
+
+            // E# shares the ratio of the diminished 4 (step 7), B# that of the diminished 8 (18).
+            t.tune('e#', 4, 330);
+            expect(t.freqs[4 * 19 + 7]).toBeCloseTo(330, 9);
+
+            t.tune('b#', 4, 500);
+            expect(t.freqs[4 * 19 + 18]).toBeCloseTo(500, 9);
+        });
+
+        test('an equal temperament made after a meantone uses its own steps', () => {
+            const t = new Temperament('third comma meantone');
+            t.generateEqualTemperament(19);
+
+            t.tune('e#', 4, 330);
+            // round(5 * 19 / 12) = 8, not the meantone's diminished 4 at 7.
+            expect(t.freqs[4 * 19 + 8]).toBeCloseTo(330, 9);
+        });
+
+        test('the base frequency matches the tuned table even after it was set directly', () => {
+            const t = new Temperament();
+            t.baseFrequency = 440;
+
+            t.tune('a', 4, 440);
+            expect(t.freqs[57]).toBeCloseTo(440, 9);
+            expect(t.baseFrequency).toBe(t.freqs[0]);
+        });
+
+        test('a pitch past the end of the table can still be tuned', () => {
+            const t = new Temperament();
+            const a7 = 7 * 12 + 9;
+            expect(a7).toBeGreaterThan(t.freqs.length - 1);
+
+            t.tune('a', 7, 3520);
+            expect(t.freqs[4 * 12 + 9]).toBeCloseTo(440, 9);
+        });
+
+        test('a table without a complete octave is left unchanged', () => {
+            const t = new Temperament();
+            t.numberOfOctaves = 0;
+            t.generate('equal');
+            const before = [...t.freqs];
+
+            expect(() => t.tune('a', 4, 440)).toThrowError('no complete octave');
+            expect(t.freqs).toEqual(before);
+        });
+
+        test('an unknown pitch or a bad frequency or octave is rejected', () => {
+            const t = new Temperament('quarter comma meantone');
+            expect(() => t.tune('a', 4, 0)).toThrowError('frequency must be a positive number');
+            expect(() => t.tune('a', NaN, 440)).toThrowError('octave must be a finite number');
+            expect(() => t.tune('constructor', 4, 440)).toThrowError(
+                "Pitch 'constructor' not found.",
+            );
         });
     });
 

@@ -6,7 +6,7 @@
   "main": "index.ts",
   "scripts": {
     "check": "tsc",
-    "lint": "eslint src"
+    "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {
     "@sugarlabs/mb4-module-engine.old": "*"

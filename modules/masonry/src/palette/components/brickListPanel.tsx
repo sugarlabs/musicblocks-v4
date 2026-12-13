@@ -60,7 +60,7 @@ const BrickItem: React.FC<{
   return (
     <div
       key={brick.id}
-      className={`brick-item${draggedBrickId === brick.id ? 'dragging' : ''}`}
+      className={`brick-item${draggedBrickId === brick.id ? ' dragging' : ''}`}
       draggable
       {...dragProps}
       onDragStart={(e) => {

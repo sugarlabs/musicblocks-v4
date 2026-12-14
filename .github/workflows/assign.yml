@@ -90,8 +90,25 @@ jobs:
               }
             `;
 
+            const ancestorQuery = `
+              query($owner: String!, $repo: String!, $issueNumber: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $issueNumber) {
+                    parent {
+                      number
+                      subIssues(first: 100) {
+                        pageInfo { hasNextPage }
+                        nodes { number }
+                      }
+                    }
+                  }
+                }
+              }
+            `;
+
             let issue;
             const subIssues = [];
+            const ancestorFamily = new Set();
             try {
               let cursor = null;
               do {
@@ -106,19 +123,42 @@ jobs:
                 subIssues.push(...issue.subIssues.nodes);
                 cursor = issue.subIssues.pageInfo.hasNextPage ? issue.subIssues.pageInfo.endCursor : null;
               } while (cursor);
+
+              // Bail out if a parent has over 100 sub-issues so we do not miss an assigned sibling.
+              if (issue.parent?.subIssues?.pageInfo?.hasNextPage) {
+                await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
+                return;
+              }
+
+              // Walk up ancestor parents so deeply nested sub-issues stay in the same task family.
+              let ancestorCursor = issue.parent?.number || null;
+              const seenAncestors = new Set([issueNumber]);
+              while (ancestorCursor && !seenAncestors.has(ancestorCursor)) {
+                seenAncestors.add(ancestorCursor);
+                const res = await github.graphql(ancestorQuery, {
+                  owner,
+                  repo,
+                  issueNumber: ancestorCursor,
+                });
+                const nextParent = res.repository.issue?.parent;
+                if (!nextParent) break;
+                if (nextParent.subIssues?.pageInfo?.hasNextPage) {
+                  await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
+                  return;
+                }
+                ancestorFamily.add(nextParent.number);
+                for (const s of nextParent.subIssues?.nodes || []) {
+                  ancestorFamily.add(s.number);
+                }
+                ancestorCursor = nextParent.number;
+              }
             } catch (error) {
               core.warning(`Failed to fetch issue hierarchy: ${error.message}`);
               await reply('Could not check parent/sub-issue links right now. Please try again.');
               return;
             }
 
-            // Bail out if a parent has over 100 sub-issues so we do not miss an assigned sibling.
-            if (issue.parent?.subIssues?.pageInfo?.hasNextPage) {
-              await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
-              return;
-            }
-
-            if (issue.state !== 'OPEN') {
+            if (command !== 'unassign' && issue.state !== 'OPEN') {
               await reply('This issue is closed.');
               return;
             }
@@ -147,17 +187,34 @@ jobs:
                 return;
               }
 
+              const unassignedNums = [];
+              const failedUnassign = [];
               for (const num of toUnassign) {
-                await github.rest.issues.removeAssignees({
-                  owner,
-                  repo,
-                  issue_number: num,
-                  assignees: [target],
-                });
+                try {
+                  await github.rest.issues.removeAssignees({
+                    owner,
+                    repo,
+                    issue_number: num,
+                    assignees: [target],
+                  });
+                  unassignedNums.push(`#${num}`);
+                } catch (error) {
+                  core.warning(`Failed to unassign #${num}: ${error.message}`);
+                  failedUnassign.push(`#${num}`);
+                }
               }
 
-              const list = toUnassign.map((n) => `#${n}`).join(', ');
-              await reply(`Unassigned @${target} from ${list}.`);
+              if (unassignedNums.length === 0) {
+                await reply(`Could not unassign @${target} from ${failedUnassign.join(', ')}.`);
+                return;
+              }
+
+              const summary = `Unassigned @${target} from ${unassignedNums.join(', ')}.`;
+              await reply(
+                failedUnassign.length > 0
+                  ? `${summary} Could not unassign ${failedUnassign.join(', ')}.`
+                  : summary,
+              );
               return;
             }
 
@@ -214,7 +271,7 @@ jobs:
               return;
             }
 
-            // One task at a time; parent, sub-issues, and siblings count as the same task.
+            // One task at a time; parent, ancestors, sub-issues, and siblings count as the same task.
             const openIssues = await github.rest.search.issuesAndPullRequests({
               q: `repo:${owner}/${repo} is:issue is:open assignee:${target}`,
               per_page: 100,
@@ -229,7 +286,7 @@ jobs:
               return;
             }
 
-            const sameFamily = new Set([issueNumber, ...subIssues.map((sub) => sub.number)]);
+            const sameFamily = new Set([issueNumber, ...subIssues.map((sub) => sub.number), ...ancestorFamily]);
             if (issue.parent) {
               sameFamily.add(issue.parent.number);
               for (const sibling of issue.parent.subIssues?.nodes || []) {
@@ -254,15 +311,26 @@ jobs:
             const failedNums = [];
 
             for (const num of toAssign) {
-              const result = await github.rest.issues.addAssignees({
-                owner,
-                repo,
-                issue_number: num,
-                assignees: [target],
-              });
-              const ok = (result.data.assignees || []).some((a) => sameUser(a.login, target));
-              if (ok) assignedNums.push(`#${num}`);
-              else failedNums.push(`#${num}`);
+              try {
+                const result = await github.rest.issues.addAssignees({
+                  owner,
+                  repo,
+                  issue_number: num,
+                  assignees: [target],
+                });
+                const ok = (result.data.assignees || []).some((a) => sameUser(a.login, target));
+                if (ok) {
+                  assignedNums.push(`#${num}`);
+                } else {
+                  failedNums.push(`#${num}`);
+                  // Stop before assigning sub-issues if assigning the main issue failed.
+                  if (num === issueNumber) break;
+                }
+              } catch (error) {
+                core.warning(`Failed to assign #${num}: ${error.message}`);
+                failedNums.push(`#${num}`);
+                if (num === issueNumber) break;
+              }
             }
 
             if (assignedNums.length === 0) {

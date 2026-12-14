@@ -11,8 +11,9 @@ a seasoned developer. This guide walks you through everything you need to get st
   view of ongoing work.
 - Get assigned before you start. Comment `/assign` on an unassigned issue and a bot will
   assign it and any open sub-issues to you. Claim the parent issue rather than individual
-  sub-issues, and comment `/unassign` if you are no longer working on it. If an issue already
-  has an assignee, pick another one.
+  sub-issues (unless a new sub-issue was added after you claimed the parent), and comment
+  `/unassign` if you are no longer working on it. If an issue already has an assignee, pick
+  another one.
 - If anything about an issue is unclear, leave a comment asking for clarification before you
   start — it's always better to ask upfront than to head in the wrong direction.
 

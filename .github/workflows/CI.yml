@@ -68,6 +68,9 @@ jobs:
       - name: Run Unit Tests
         run: npm run test
 
+      - name: Check Singer Coverage
+        run: npm run coverage --workspace=modules/singer
+
       # - name: Cypress run
       #   uses: cypress-io/github-action@v4
       #   with:

@@ -66,9 +66,9 @@ export function clampDropPoint(
     const height = brickSize?.height ?? 0;
 
     // A brick that fits keeps its far edge inside; one bigger than the canvas can only keep its
-    // corner inside.
-    const maxX = width >= rect.right - rect.left ? rect.right : rect.right - width;
-    const maxY = height >= rect.bottom - rect.top ? rect.bottom : rect.bottom - height;
+    // corner inside. An exactly fitting brick still fits, so it is not the oversized fallback.
+    const maxX = width > rect.right - rect.left ? rect.right : rect.right - width;
+    const maxY = height > rect.bottom - rect.top ? rect.bottom : rect.bottom - height;
 
     return {
         x: Math.min(Math.max(client.x - grabOffset.x, rect.left), maxX) + grabOffset.x,

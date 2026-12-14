@@ -65,7 +65,7 @@ function dragListeners() {
 }
 
 /** Mounts the hook over a palette slot and a canvas, the way `Workspace` does. */
-function mountPaletteDrag(options: { brickSize?: { width: number; height: number } } = {}) {
+function mountPaletteDrag(options: { brickSize?: { width: number; height: number } | null } = {}) {
   const root = document.createElement('div');
   const canvas = document.createElement('div');
   const ghost = document.createElement('div');
@@ -78,13 +78,15 @@ function mountPaletteDrag(options: { brickSize?: { width: number; height: number
   stubRect(canvas, CANVAS_RECT);
   stubRect(slot, SLOT_RECT);
 
-  // The ghost has no layout under jsdom, so a test that cares about the brick's size stubs it.
-  if (options.brickSize) {
+  // The ghost has no layout under jsdom, so it is stubbed with a brick size by default; a test
+  // that wants the size-unknown fallback passes `brickSize: null`.
+  if (options.brickSize !== null) {
+    const brickSize = options.brickSize ?? { width: 200, height: 150 };
     stubRect(ghost, {
       left: 0,
       top: 0,
-      right: options.brickSize.width,
-      bottom: options.brickSize.height,
+      right: brickSize.width,
+      bottom: brickSize.height,
     });
   }
 
@@ -219,6 +221,13 @@ describe('clampDropPoint', () => {
       clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT, { width: 800, height: 700 }),
     ).toEqual({ x: 1000, y: 700 });
   });
+
+  it('fills the canvas from the corner when the brick fits it exactly', () => {
+    // Exactly 700x650: the whole brick still fits, so it is not the oversized fallback.
+    expect(
+      clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT, { width: 700, height: 650 }),
+    ).toEqual({ x: 300, y: 50 });
+  });
 });
 
 // -------------------------------------------------------------------------------------------------
@@ -291,10 +300,21 @@ describe('useDragFromPalette drop placement', () => {
   it('pulls a drop released below the canvas back inside', () => {
     const { slot } = mountPaletteDrag();
 
-    // Released past the bottom edge, so the corner is clamped up onto it.
+    // Released past the bottom edge, so the brick is pulled up until its whole rect is inside.
     dragSlotTo(slot, { x: 0, y: 0 }, { x: 500, y: 900 });
 
     expect(droppedTowers()).toHaveLength(1);
+    // The 150px-tall brick stops with its bottom edge on the canvas edge, 500px down.
+    expect(droppedTowers()[0].position).toEqual({ x: 200, y: 500 });
+  });
+
+  it('keeps only the corner inside when the brick size is unknown', () => {
+    const { slot } = mountPaletteDrag({ brickSize: null });
+
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 500, y: 900 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    // With no measured size there is nothing to keep inside, so the corner stops at the edge.
     expect(droppedTowers()[0].position).toEqual({ x: 200, y: 650 });
   });
 

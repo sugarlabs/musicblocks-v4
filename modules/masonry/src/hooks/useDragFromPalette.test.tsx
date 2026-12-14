@@ -65,7 +65,7 @@ function dragListeners() {
 }
 
 /** Mounts the hook over a palette slot and a canvas, the way `Workspace` does. */
-function mountPaletteDrag() {
+function mountPaletteDrag(options: { brickSize?: { width: number; height: number } } = {}) {
   const root = document.createElement('div');
   const canvas = document.createElement('div');
   const ghost = document.createElement('div');
@@ -78,6 +78,16 @@ function mountPaletteDrag() {
   stubRect(canvas, CANVAS_RECT);
   stubRect(slot, SLOT_RECT);
 
+  // The ghost has no layout under jsdom, so a test that cares about the brick's size stubs it.
+  if (options.brickSize) {
+    stubRect(ghost, {
+      left: 0,
+      top: 0,
+      right: options.brickSize.width,
+      bottom: options.brickSize.height,
+    });
+  }
+
   renderHook(() =>
     useDragFromPalette({
       rootRef: { current: root },
@@ -87,7 +97,7 @@ function mountPaletteDrag() {
     }),
   );
 
-  return { slot, canvas };
+  return { slot, canvas, ghost };
 }
 
 /** Grabs the slot `grabOffset` px in from its top-left and releases at client point `release`. */
@@ -195,6 +205,20 @@ describe('clampDropPoint', () => {
     // The corner lands on the bottom-left corner of the canvas, so the pointer keeps its grab.
     expect(clampDropPoint({ x: 100, y: 1000 }, { x: 20, y: 15 }, RECT)).toEqual({ x: 320, y: 715 });
   });
+
+  it('keeps the whole brick inside when it is dropped past the right and bottom edges', () => {
+    // The brick is 200x150, so the far corner can only reach 800, 550 and the brick still fits.
+    expect(
+      clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT, { width: 200, height: 150 }),
+    ).toEqual({ x: 800, y: 550 });
+  });
+
+  it('keeps only the corner inside when the brick is bigger than the canvas', () => {
+    // 800x700 against a 700x650 canvas: no placement fits, so the corner goes to the edge.
+    expect(
+      clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT, { width: 800, height: 700 }),
+    ).toEqual({ x: 1000, y: 700 });
+  });
 });
 
 // -------------------------------------------------------------------------------------------------
@@ -272,5 +296,25 @@ describe('useDragFromPalette drop placement', () => {
 
     expect(droppedTowers()).toHaveLength(1);
     expect(droppedTowers()[0].position).toEqual({ x: 200, y: 650 });
+  });
+
+  it('lands a drop at the right and bottom edges with the whole brick inside', () => {
+    const { slot } = mountPaletteDrag({ brickSize: { width: 200, height: 150 } });
+
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 1200, y: 900 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    // The brick is clamped so its far edge stops at the canvas corner: client (800, 550).
+    expect(droppedTowers()[0].position).toEqual({ x: 500, y: 500 });
+  });
+
+  it('keeps only the corner inside when the brick is bigger than the canvas', () => {
+    const { slot } = mountPaletteDrag({ brickSize: { width: 800, height: 700 } });
+
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 1200, y: 900 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    // No placement fits an 800x700 brick in a 700x650 canvas, so the corner stops at the edge.
+    expect(droppedTowers()[0].position).toEqual({ x: 700, y: 650 });
   });
 });

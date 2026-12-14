@@ -12,6 +12,7 @@ import { useWorkspaceScaleStore } from '@/stores/scale';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { createBrickModel, wrapAsRootNode } from '@/utils/brick-model-factory';
+import { DEFAULT_SCALE_LEVEL, SCALE_LEVEL_CONFIG } from '@/utils/constants';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { resolveCandidateConnection } from '@/utils/snap-preview-calculator';
 import { tryConnect } from '@/hooks/useBrickMove';
@@ -44,9 +45,13 @@ export function clientToLocalPoint(
 }
 
 /**
- * Pulls a drop back inside the canvas so the dragged brick's top-left corner stays within it. A
- * release over the palette or past the canvas edge is moved to the nearest edge instead of being
- * thrown away, so a drop always lands somewhere visible.
+ * Pulls a drop back inside the canvas so the dragged brick lands somewhere visible. A release over
+ * the palette or past a canvas edge is moved to the nearest edge instead of being thrown away.
+ *
+ * The brick's whole rect is kept inside the canvas, so a drop at the right or bottom edge does not
+ * hang off it. A brick bigger than the canvas cannot fit at all, so for that one only the top-left
+ * corner is kept inside, which is the point a drop commits from. `brickSize` is the size of the
+ * brick being dropped; with none, only the corner is clamped.
  *
  * The corner is what a drop commits from, so the clamp works on the corner and then puts the grab
  * offset back to return a client point.
@@ -55,10 +60,19 @@ export function clampDropPoint(
     client: Point,
     grabOffset: Point,
     rect: { left: number; top: number; right: number; bottom: number },
+    brickSize?: { width: number; height: number },
 ): Point {
+    const width = brickSize?.width ?? 0;
+    const height = brickSize?.height ?? 0;
+
+    // A brick that fits keeps its far edge inside; one bigger than the canvas can only keep its
+    // corner inside.
+    const maxX = width >= rect.right - rect.left ? rect.right : rect.right - width;
+    const maxY = height >= rect.bottom - rect.top ? rect.bottom : rect.bottom - height;
+
     return {
-        x: Math.min(Math.max(client.x - grabOffset.x, rect.left), rect.right) + grabOffset.x,
-        y: Math.min(Math.max(client.y - grabOffset.y, rect.top), rect.bottom) + grabOffset.y,
+        x: Math.min(Math.max(client.x - grabOffset.x, rect.left), maxX) + grabOffset.x,
+        y: Math.min(Math.max(client.y - grabOffset.y, rect.top), maxY) + grabOffset.y,
     };
 }
 
@@ -81,7 +95,8 @@ export interface UseDragFromPaletteOptions {
  * Owns the single interact.js draggable for the whole palette: one delegated selector scoped to
  * the workspace root, bound once on mount and released via `interactable.unset()`. The slot never
  * moves; a ghost overlay follows the pointer, and a release commits a new one-brick tower at the
- * drop's canvas-local coordinates, clamped into the canvas when the release lands outside it.
+ * drop's canvas-local coordinates, clamped into the canvas when the release lands outside it, with
+ * the whole brick kept inside unless the brick is bigger than the canvas.
  */
 export function useDragFromPalette(options: UseDragFromPaletteOptions) {
     const { rootRef, canvasRef, ghostRef, bricksById } = options;
@@ -217,6 +232,10 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     const drag = dragRef.current;
                     dragRef.current = null;
 
+                    // Measured before it is hidden: the ghost is the preview of exactly the
+                    // brick this drop creates, so its size is the size that lands.
+                    const ghostRect = ghostRef.current?.getBoundingClientRect();
+
                     // Ghost goes away on drop and cancel alike.
                     if (ghostRef.current) ghostRef.current.style.display = 'none';
                     endDrag(wasMoved);
@@ -228,10 +247,23 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     // without a word. It is clamped to the nearest canvas edge instead, so the
                     // drop lands where the user can see it.
                     const canvasRect = canvas.getBoundingClientRect();
+                    const level = useWorkspaceScaleStore.getState().level;
+
+                    // The ghost renders at the default scale level while the brick lands at the
+                    // workspace's, so its size is scaled by the ratio between the two.
+                    const brickScale =
+                        SCALE_LEVEL_CONFIG[level].brickScale /
+                        SCALE_LEVEL_CONFIG[DEFAULT_SCALE_LEVEL].brickScale;
                     const dropPoint = clampDropPoint(
                         { x: event.clientX, y: event.clientY },
                         drag.grabOffset,
                         canvasRect,
+                        ghostRect
+                            ? {
+                                  width: ghostRect.width * brickScale,
+                                  height: ghostRect.height * brickScale,
+                              }
+                            : undefined,
                     );
 
                     // A brand-new model instance per drop — never reuse the palette entry's id.

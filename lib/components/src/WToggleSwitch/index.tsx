@@ -10,6 +10,8 @@ import './index.scss';
  * React component definition for Toggle Switch widget.
  */
 export default function (props: {
+  /** Accessible name of the switch. */
+  label: string;
   /** Whether state is `on` (active) or `off`. */
   active: boolean;
   /** Callback function for click event. */
@@ -18,13 +20,17 @@ export default function (props: {
   // ---------------------------------------------------------------------------
 
   return (
-    <div
+    <button
+      type="button"
+      role="switch"
+      aria-label={props.label}
+      aria-checked={props.active}
       className={`w-toggle ${props.active ? 'w-toggle-active' : ''}`}
       onClick={() => props.handlerClick()}
     >
-      <div className="w-toggle-track">
-        <div className="w-toggle-handle"></div>
-      </div>
-    </div>
+      <span className="w-toggle-track">
+        <span className="w-toggle-handle" />
+      </span>
+    </button>
   );
 }

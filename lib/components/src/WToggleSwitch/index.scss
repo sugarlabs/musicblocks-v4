@@ -5,15 +5,23 @@
   width: 44px;
   height: 24px;
   padding: 2px;
+  border: 0;
   border-radius: calc($s-border-radius + 2px);
   background-color: $c-bg-white;
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $c-bg-white;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px $mb-accent-dark;
+  }
 
   * {
     border-radius: $s-border-radius;
   }
 
   .w-toggle-track {
+    display: block;
     position: relative;
     width: 100%;
     height: 100%;

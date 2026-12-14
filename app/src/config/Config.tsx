@@ -260,6 +260,7 @@ export default function (props: {
               </div>
               <div className="config-module-list-item-header-right">
                 <WToggleSwitch
+                  label={name}
                   active={active}
                   handlerClick={() => toggleModule(id as TComponentId)}
                 />
@@ -289,6 +290,7 @@ export default function (props: {
                             <code>{element}</code>
                           </p>
                           <WToggleSwitch
+                            label={element}
                             active={elements[element]}
                             handlerClick={() => toggleModuleElement(id as TComponentId, element)}
                           />
@@ -314,6 +316,7 @@ export default function (props: {
                             <code>{flag}</code>
                           </p>
                           <WToggleSwitch
+                            label={flag}
                             active={flags[flag]}
                             handlerClick={() => toggleModuleFlag(id as TComponentId, flag)}
                           />

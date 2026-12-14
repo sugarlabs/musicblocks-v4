@@ -301,17 +301,24 @@ describe('class Temperament', () => {
             expect(num.toFixed(0)).toBe('429');
         });
 
-        test("Expect -100 cents on 'n9' to be the frequency of 'n8' in just intonation", () => {
-            const num: number = jit.getFreqByGenericPitchNameOctaveCents(['n9', 4, -100]);
-            expect(num).toBeCloseTo(jit.getFreqByGenericNoteNameAndOctave('n8', 4), 6);
-        });
-
-        test("Expect -50 cents on 'n9' to lie halfway between 'n8' and 'n9' in just intonation", () => {
-            const num: number = jit.getFreqByGenericPitchNameOctaveCents(['n9', 4, -50]);
-            const below = jit.getFreqByGenericNoteNameAndOctave('n8', 4);
-            const note = jit.getFreqByGenericNoteNameAndOctave('n9', 4);
-            expect(num).toBeCloseTo((below + note) / 2, 6);
-        });
+        test.each([
+            ['just intonation', 25],
+            ['just intonation', -50],
+            ['quarter comma meantone', 25],
+            ['quarter comma meantone', -50],
+            ['third comma meantone', 25],
+            ['third comma meantone', -50],
+        ])(
+            'Expect %s with %i cents to apply exact 2^(cents/1200) factor',
+            (temperamentName, cents) => {
+                const temp = new Temperament(temperamentName);
+                const base = temp.getFreqByGenericNoteNameAndOctave('n9', 4);
+                expect(temp.getFreqByGenericPitchNameOctaveCents(['n9', 4, cents])).toBeCloseTo(
+                    base * Math.pow(2, cents / 1200),
+                    6,
+                );
+            },
+        );
     });
 
     describe('Frequency Index from Generic Note Name and Octave', () => {

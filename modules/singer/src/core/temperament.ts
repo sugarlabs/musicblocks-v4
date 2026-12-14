@@ -484,25 +484,8 @@ export default class Temperament implements ITemperament {
             // With equal temperament, we can directly calculate the cents.
             const root: number = Math.pow(2, 1 / (this._octaveLength * 100));
             return this._baseFrequency * Math.pow(root, pitchIndex * 100 + pitch[2]);
-        } else {
-            // The cents calculation won't be accurate in non-equal temperaments.
-            // Interpolate
-            if (pitch[2] < 0) {
-                if (pitchIndex === 0) {
-                    throw new ItemNotFoundDefaultError<number>('Pitch not found: too low.', 0);
-                }
-                const freq1 = this._freqs[pitchIndex - 1];
-                const freq2 = this._freqs[pitchIndex];
-                return freq1 + ((100 + pitch[2]) / 100) * (freq2 - freq1);
-            } else {
-                if (pitchIndex > this._freqs.length - 2) {
-                    throw new ItemNotFoundDefaultError<number>('Pitch not found: too high', 0);
-                }
-                const freq1 = this._freqs[pitchIndex];
-                const freq2 = this._freqs[pitchIndex + 1];
-                return freq1 + (pitch[2] / 100) * (freq2 - freq1);
-            }
         }
+        return this._freqs[pitchIndex] * Math.pow(2, pitch[2] / 1200);
     }
 
     /**

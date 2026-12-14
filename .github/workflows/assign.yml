@@ -11,11 +11,6 @@ permissions:
   issues: write
   pull-requests: read
 
-# Serialize runs so two comments cannot pass the checks at the same time.
-concurrency:
-  group: assign-issue-command
-  cancel-in-progress: false
-
 jobs:
   assign:
     name: Assign or unassign issue
@@ -24,6 +19,11 @@ jobs:
       ${{ !github.event.issue.pull_request &&
       (startsWith(github.event.comment.body, '/assign') ||
       startsWith(github.event.comment.body, '/unassign')) }}
+    # Serialize command runs after the `if` filter so skipped comments never enter the queue.
+    concurrency:
+      group: assign-issue-command
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7
@@ -46,14 +46,32 @@ jobs:
             const firstLine = body.split(/\r?\n/, 1)[0];
             const rest = firstLine.slice(command.length + 1).trim();
             const named = rest.match(/^@([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)(?:\s|$)/);
+            if (rest && !named) {
+              await reply(
+                `Usage: \`/${command}\` or \`/${command} @username\` (put notes on the next line).`,
+              );
+              return;
+            }
             const target = named ? named[1] : commenter;
             const sameUser = (a, b) => a.toLowerCase() === b.toLowerCase();
 
-            // Only maintainers/collaborators can target someone else.
+            // Only maintainers/triagers with a repository role can target someone else.
             if (!sameUser(target, commenter)) {
-              const canManageOthers = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(
-                context.payload.comment.author_association,
-              );
+              let canManageOthers = false;
+              try {
+                const perm = await github.rest.repos.getCollaboratorPermissionLevel({
+                  owner,
+                  repo,
+                  username: commenter,
+                });
+                canManageOthers =
+                  ['admin', 'write'].includes(perm.data.permission) ||
+                  ['triage', 'maintain'].includes(perm.data.role_name);
+              } catch (error) {
+                core.warning(`Failed to check collaborator permissions: ${error.message}`);
+                await reply('Could not verify permissions right now. Please try again.');
+                return;
+              }
               if (!canManageOthers) {
                 await reply(`Only maintainers can /${command} another user.`);
                 return;
@@ -75,7 +93,11 @@ jobs:
                       assignees(first: 20) { nodes { login } }
                       subIssues(first: 100) {
                         pageInfo { hasNextPage }
-                        nodes { number repository { nameWithOwner } }
+                        nodes {
+                          number
+                          repository { nameWithOwner }
+                          subIssues { totalCount }
+                        }
                       }
                     }
                     subIssues(first: 100, after: $cursor) {
@@ -99,11 +121,9 @@ jobs:
                   issue(number: $issueNumber) {
                     parent {
                       number
+                      state
                       repository { nameWithOwner }
-                      subIssues(first: 100) {
-                        pageInfo { hasNextPage }
-                        nodes { number repository { nameWithOwner } }
-                      }
+                      assignees(first: 20) { nodes { login } }
                     }
                   }
                 }
@@ -133,10 +153,60 @@ jobs:
             const isSameRepo = (node) =>
               node?.repository?.nameWithOwner?.toLowerCase() === currentRepo;
 
+            const collectDescendants = async (seedSubs, seedParentNum, { rejectCrossRepo }) => {
+              const nodes = [];
+              const parentByNum = new Map();
+              const seen = new Set([seedParentNum]);
+              const pending = [];
+
+              const addNodes = (list, parentNum) => {
+                for (const sub of list) {
+                  if (!isSameRepo(sub)) {
+                    if (rejectCrossRepo) return false;
+                    continue;
+                  }
+                  if (seen.has(sub.number)) continue;
+                  seen.add(sub.number);
+                  nodes.push(sub);
+                  parentByNum.set(sub.number, parentNum);
+                  if ((sub.subIssues?.totalCount || 0) > 0) pending.push(sub.number);
+                }
+                return true;
+              };
+
+              if (seedSubs) {
+                if (!addNodes(seedSubs, seedParentNum)) return { crossRepo: true, nodes, parentByNum };
+              } else {
+                pending.push(seedParentNum);
+              }
+
+              while (pending.length > 0) {
+                const parentNum = pending.shift();
+                let descCursor = null;
+                do {
+                  const res = await github.graphql(descendantQuery, {
+                    owner,
+                    repo,
+                    issueNumber: parentNum,
+                    cursor: descCursor,
+                  });
+                  const subPage = res.repository.issue?.subIssues;
+                  if (!subPage) break;
+                  if (!addNodes(subPage.nodes, parentNum)) return { crossRepo: true, nodes, parentByNum };
+                  descCursor = subPage.pageInfo.hasNextPage ? subPage.pageInfo.endCursor : null;
+                } while (descCursor);
+              }
+
+              return { crossRepo: false, nodes, parentByNum };
+            };
+
             let issue;
-            const subIssues = [];
-            const ancestorFamily = new Set();
+            let allDescendants = [];
+            let parentByNum = new Map();
+            let rootSubtreeNums = new Set();
+            const ancestors = [];
             try {
+              const directSubs = [];
               let cursor = null;
               do {
                 const res = await github.graphql(hierarchyQuery, {
@@ -147,27 +217,28 @@ jobs:
                 });
                 issue = res.repository.issue;
                 if (!issue) throw new Error('Issue not found');
-                subIssues.push(...issue.subIssues.nodes);
+                directSubs.push(...issue.subIssues.nodes);
                 cursor = issue.subIssues.pageInfo.hasNextPage ? issue.subIssues.pageInfo.endCursor : null;
               } while (cursor);
 
-              if (
-                (issue.parent && !isSameRepo(issue.parent)) ||
-                subIssues.some((sub) => !isSameRepo(sub))
-              ) {
+              if (issue.parent && !isSameRepo(issue.parent)) {
                 await reply('Cross-repository parent or sub-issues are not supported.');
                 return;
               }
+              if (issue.parent) ancestors.push(issue.parent);
 
-              // Bail out if a parent has over 100 sub-issues so we do not miss an assigned sibling.
-              if (issue.parent?.subIssues?.pageInfo?.hasNextPage) {
-                await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
+              const ownTree = await collectDescendants(directSubs, issueNumber, { rejectCrossRepo: true });
+              if (ownTree.crossRepo) {
+                await reply('Cross-repository parent or sub-issues are not supported.');
                 return;
               }
+              allDescendants = ownTree.nodes;
+              parentByNum = ownTree.parentByNum;
 
-              // Walk up ancestor parents so deeply nested sub-issues stay in the same task family.
-              let ancestorCursor = issue.parent?.number || null;
+              // Find the top-most same-repo ancestor so sibling descendants share one task family.
+              let rootNum = issue.parent?.number || issueNumber;
               const seenAncestors = new Set([issueNumber]);
+              let ancestorCursor = issue.parent?.number || null;
               while (ancestorCursor && !seenAncestors.has(ancestorCursor)) {
                 seenAncestors.add(ancestorCursor);
                 const res = await github.graphql(ancestorQuery, {
@@ -177,15 +248,20 @@ jobs:
                 });
                 const nextParent = res.repository.issue?.parent;
                 if (!nextParent || !isSameRepo(nextParent)) break;
-                if (nextParent.subIssues?.pageInfo?.hasNextPage) {
-                  await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
-                  return;
-                }
-                ancestorFamily.add(nextParent.number);
-                for (const s of (nextParent.subIssues?.nodes || []).filter(isSameRepo)) {
-                  ancestorFamily.add(s.number);
-                }
+                ancestors.push(nextParent);
+                rootNum = nextParent.number;
                 ancestorCursor = nextParent.number;
+              }
+
+              if (rootNum !== issueNumber) {
+                const useParentCache =
+                  rootNum === issue.parent?.number && !issue.parent?.subIssues?.pageInfo?.hasNextPage;
+                const rootTree = await collectDescendants(
+                  useParentCache ? issue.parent.subIssues.nodes : null,
+                  rootNum,
+                  { rejectCrossRepo: false },
+                );
+                rootSubtreeNums = new Set([rootNum, ...rootTree.nodes.map((s) => s.number)]);
               }
             } catch (error) {
               core.warning(`Failed to fetch issue hierarchy: ${error.message}`);
@@ -200,56 +276,22 @@ jobs:
 
             const logins = (node) => (node.assignees?.nodes || []).map((a) => a.login);
             const hasLogin = (node, user) => logins(node).some((login) => sameUser(login, user));
-            const openSubIssues = subIssues.filter((sub) => sub.state === 'OPEN');
+            const openDescendants = allDescendants.filter((sub) => sub.state === 'OPEN');
 
             if (command === 'unassign') {
-              // If they also own the parent, unassign there so the whole tree is freed together.
-              if (issue.parent && hasLogin(issue.parent, target)) {
+              // Redirect to the highest owned ancestor (skipping closed intermediates) so the whole tree frees together.
+              const ownedAncestor = [...ancestors].reverse().find((a) => hasLogin(a, target));
+              if (ownedAncestor) {
                 await reply(
-                  `Please run \`/unassign\` on parent issue #${issue.parent.number} to unassign the whole group.`,
+                  `Please run \`/unassign\` on parent issue #${ownedAncestor.number} to unassign the whole group.`,
                 );
                 return;
               }
 
               const toUnassign = [];
               if (hasLogin(issue, target)) toUnassign.push(issueNumber);
-
-              // Collect open descendants recursively so releasing a root frees grandchildren too.
-              const seenDescendants = new Set([issueNumber]);
-              const pendingParents = [];
-              for (const sub of subIssues) {
-                if (seenDescendants.has(sub.number)) continue;
-                seenDescendants.add(sub.number);
-                if (sub.state === 'OPEN' && hasLogin(sub, target)) toUnassign.push(sub.number);
-                if ((sub.subIssues?.totalCount || 0) > 0) pendingParents.push(sub.number);
-              }
-
-              try {
-                while (pendingParents.length > 0) {
-                  const parentNum = pendingParents.shift();
-                  let cursor = null;
-                  do {
-                    const res = await github.graphql(descendantQuery, {
-                      owner,
-                      repo,
-                      issueNumber: parentNum,
-                      cursor,
-                    });
-                    const subPage = res.repository.issue?.subIssues;
-                    if (!subPage) break;
-                    for (const sub of subPage.nodes) {
-                      if (!isSameRepo(sub) || seenDescendants.has(sub.number)) continue;
-                      seenDescendants.add(sub.number);
-                      if (sub.state === 'OPEN' && hasLogin(sub, target)) toUnassign.push(sub.number);
-                      if ((sub.subIssues?.totalCount || 0) > 0) pendingParents.push(sub.number);
-                    }
-                    cursor = subPage.pageInfo.hasNextPage ? subPage.pageInfo.endCursor : null;
-                  } while (cursor);
-                }
-              } catch (error) {
-                core.warning(`Failed to fetch descendant sub-issues: ${error.message}`);
-                await reply('Could not check nested sub-issues right now. Please try again.');
-                return;
+              for (const sub of openDescendants) {
+                if (hasLogin(sub, target)) toUnassign.push(sub.number);
               }
 
               if (toUnassign.length === 0) {
@@ -295,26 +337,27 @@ jobs:
               return;
             }
 
-            // Sub-issues can only be claimed by the parent's assignee (or via the parent itself).
-            if (issue.parent) {
-              const parentAssignees = logins(issue.parent);
+            // Open sub-issues lock to the nearest open ancestor so closed middle issues cannot bypass a parent lock.
+            const openParent = ancestors.find((a) => a.state === 'OPEN');
+            if (openParent) {
+              const parentAssignees = logins(openParent);
               if (parentAssignees.length === 0) {
                 await reply(
-                  `Sub-issues cannot be claimed on their own. Please comment \`/assign\` on parent issue #${issue.parent.number} instead.`,
+                  `Sub-issues cannot be claimed on their own. Please comment \`/assign\` on parent issue #${openParent.number} instead.`,
                 );
                 return;
               }
-              if (!hasLogin(issue.parent, target)) {
+              if (!hasLogin(openParent, target)) {
                 const who = parentAssignees.map((login) => `@${login}`).join(', ');
                 await reply(
-                  `This sub-issue is locked to ${who} via parent issue #${issue.parent.number}.`,
+                  `This sub-issue is locked to ${who} via parent issue #${openParent.number}.`,
                 );
                 return;
               }
             }
 
-            // Refuse to split ownership if a sub-issue already belongs to someone else.
-            for (const sub of openSubIssues) {
+            // Refuse to split ownership if any open descendant already belongs to someone else.
+            for (const sub of openDescendants) {
               const conflict = logins(sub).find((login) => !sameUser(login, target));
               if (conflict) {
                 await reply(
@@ -324,47 +367,60 @@ jobs:
               }
             }
 
-            // An open PR means they already have work in flight.
-            const openPrs = await github.rest.search.issuesAndPullRequests({
-              q: `repo:${owner}/${repo} is:pr is:open author:${target}`,
-            });
-            if (openPrs.data.incomplete_results) {
+            // Check open PRs and open issues in one GraphQL call to avoid REST Search's 30/min limit.
+            const searchQuery = `
+              query($prQuery: String!, $issueQuery: String!) {
+                openPrs: search(query: $prQuery, type: ISSUE, first: 1) {
+                  issueCount
+                }
+                openIssues: search(query: $issueQuery, type: ISSUE, first: 100) {
+                  issueCount
+                  nodes {
+                    ... on Issue {
+                      number
+                    }
+                  }
+                }
+              }
+            `;
+
+            let searchRes;
+            try {
+              searchRes = await github.graphql(searchQuery, {
+                prQuery: `repo:${owner}/${repo} is:pr is:open author:${target}`,
+                issueQuery: `repo:${owner}/${repo} is:issue is:open assignee:${target}`,
+              });
+            } catch (error) {
+              core.warning(`Failed to search open PRs/issues: ${error.message}`);
               await reply(
-                `Could not check @${target}'s open pull requests right now. Please run the command again.`,
+                `Could not check @${target}'s open pull requests and issues right now. Please run the command again.`,
               );
               return;
             }
-            if (openPrs.data.total_count > 0) {
+
+            if (searchRes.openPrs.issueCount > 0) {
               await reply(
                 `@${target} has an open pull request. Please get it merged or closed before taking an issue.`,
               );
               return;
             }
 
-            // One task at a time; parent, ancestors, sub-issues, and siblings count as the same task.
-            const openIssues = await github.rest.search.issuesAndPullRequests({
-              q: `repo:${owner}/${repo} is:issue is:open assignee:${target}`,
-              per_page: 100,
-            });
-            if (
-              openIssues.data.incomplete_results ||
-              openIssues.data.total_count > openIssues.data.items.length
-            ) {
+            if (searchRes.openIssues.issueCount > searchRes.openIssues.nodes.length) {
               await reply(
                 `Could not check @${target}'s current issues right now. Please run the command again.`,
               );
               return;
             }
 
-            const sameFamily = new Set([issueNumber, ...subIssues.map((sub) => sub.number), ...ancestorFamily]);
-            if (issue.parent) {
-              sameFamily.add(issue.parent.number);
-              for (const sibling of (issue.parent.subIssues?.nodes || []).filter(isSameRepo)) {
-                sameFamily.add(sibling.number);
-              }
-            }
+            const sameFamily = new Set([
+              issueNumber,
+              ...allDescendants.map((sub) => sub.number),
+              ...rootSubtreeNums,
+            ]);
 
-            const unrelatedIssue = openIssues.data.items.find((item) => !sameFamily.has(item.number));
+            const unrelatedIssue = searchRes.openIssues.nodes.find(
+              (item) => item?.number && !sameFamily.has(item.number),
+            );
             if (unrelatedIssue) {
               await reply(
                 `@${target} is already assigned to another issue (#${unrelatedIssue.number}). Only one at a time.`,
@@ -372,15 +428,31 @@ jobs:
               return;
             }
 
-            // Assign this issue and any open unassigned sub-issues.
+            // Assign this issue and any open unassigned descendants.
             const toAssign = [
               issueNumber,
-              ...openSubIssues.filter((sub) => logins(sub).length === 0).map((sub) => sub.number),
+              ...openDescendants.filter((sub) => logins(sub).length === 0).map((sub) => sub.number),
             ];
             const assignedNums = [];
             const failedNums = [];
 
+            const closed = new Set(
+              allDescendants.filter((sub) => sub.state !== 'OPEN').map((sub) => sub.number),
+            );
+            const heldByTarget = new Set(
+              allDescendants.filter((sub) => hasLogin(sub, target)).map((sub) => sub.number),
+            );
+
             for (const num of toAssign) {
+              // Skip over closed intermediate parents so an open grandchild can still attach to its open ancestor.
+              let parent = parentByNum.get(num);
+              while (parent && closed.has(parent) && !heldByTarget.has(parent)) {
+                parent = parentByNum.get(parent);
+              }
+              if (num !== issueNumber && !heldByTarget.has(parent)) {
+                failedNums.push(`#${num}`);
+                continue;
+              }
               try {
                 const result = await github.rest.issues.addAssignees({
                   owner,
@@ -391,6 +463,7 @@ jobs:
                 const ok = (result.data.assignees || []).some((a) => sameUser(a.login, target));
                 if (ok) {
                   assignedNums.push(`#${num}`);
+                  heldByTarget.add(num);
                 } else {
                   failedNums.push(`#${num}`);
                   // Stop before assigning sub-issues if assigning the main issue failed.
@@ -413,6 +486,6 @@ jobs:
             const summary = `Assigned ${assignedNums.join(', ')} to @${target}.`;
             await reply(
               failedNums.length > 0
-                ? `${summary} Could not assign ${failedNums.join(', ')}.`
+                ? `${summary} Could not assign ${failedNums.join(', ')} (comment on those sub-issues and run \`/assign\` there, or ask a maintainer).`
                 : summary,
             );

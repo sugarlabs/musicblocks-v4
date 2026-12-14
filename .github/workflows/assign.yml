@@ -71,10 +71,11 @@ jobs:
                     parent {
                       number
                       state
+                      repository { nameWithOwner }
                       assignees(first: 20) { nodes { login } }
                       subIssues(first: 100) {
                         pageInfo { hasNextPage }
-                        nodes { number }
+                        nodes { number repository { nameWithOwner } }
                       }
                     }
                     subIssues(first: 100, after: $cursor) {
@@ -82,7 +83,9 @@ jobs:
                       nodes {
                         number
                         state
+                        repository { nameWithOwner }
                         assignees(first: 20) { nodes { login } }
+                        subIssues { totalCount }
                       }
                     }
                   }
@@ -96,15 +99,39 @@ jobs:
                   issue(number: $issueNumber) {
                     parent {
                       number
+                      repository { nameWithOwner }
                       subIssues(first: 100) {
                         pageInfo { hasNextPage }
-                        nodes { number }
+                        nodes { number repository { nameWithOwner } }
                       }
                     }
                   }
                 }
               }
             `;
+
+            const descendantQuery = `
+              query($owner: String!, $repo: String!, $issueNumber: Int!, $cursor: String) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $issueNumber) {
+                    subIssues(first: 100, after: $cursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        number
+                        state
+                        repository { nameWithOwner }
+                        assignees(first: 20) { nodes { login } }
+                        subIssues { totalCount }
+                      }
+                    }
+                  }
+                }
+              }
+            `;
+
+            const currentRepo = `${owner}/${repo}`.toLowerCase();
+            const isSameRepo = (node) =>
+              node?.repository?.nameWithOwner?.toLowerCase() === currentRepo;
 
             let issue;
             const subIssues = [];
@@ -124,6 +151,14 @@ jobs:
                 cursor = issue.subIssues.pageInfo.hasNextPage ? issue.subIssues.pageInfo.endCursor : null;
               } while (cursor);
 
+              if (
+                (issue.parent && !isSameRepo(issue.parent)) ||
+                subIssues.some((sub) => !isSameRepo(sub))
+              ) {
+                await reply('Cross-repository parent or sub-issues are not supported.');
+                return;
+              }
+
               // Bail out if a parent has over 100 sub-issues so we do not miss an assigned sibling.
               if (issue.parent?.subIssues?.pageInfo?.hasNextPage) {
                 await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
@@ -141,13 +176,13 @@ jobs:
                   issueNumber: ancestorCursor,
                 });
                 const nextParent = res.repository.issue?.parent;
-                if (!nextParent) break;
+                if (!nextParent || !isSameRepo(nextParent)) break;
                 if (nextParent.subIssues?.pageInfo?.hasNextPage) {
                   await reply('This parent issue has too many sub-issues to verify safely. Please ask a maintainer.');
                   return;
                 }
                 ancestorFamily.add(nextParent.number);
-                for (const s of nextParent.subIssues?.nodes || []) {
+                for (const s of (nextParent.subIssues?.nodes || []).filter(isSameRepo)) {
                   ancestorFamily.add(s.number);
                 }
                 ancestorCursor = nextParent.number;
@@ -178,8 +213,43 @@ jobs:
 
               const toUnassign = [];
               if (hasLogin(issue, target)) toUnassign.push(issueNumber);
-              for (const sub of openSubIssues) {
-                if (hasLogin(sub, target)) toUnassign.push(sub.number);
+
+              // Collect open descendants recursively so releasing a root frees grandchildren too.
+              const seenDescendants = new Set([issueNumber]);
+              const pendingParents = [];
+              for (const sub of subIssues) {
+                if (seenDescendants.has(sub.number)) continue;
+                seenDescendants.add(sub.number);
+                if (sub.state === 'OPEN' && hasLogin(sub, target)) toUnassign.push(sub.number);
+                if ((sub.subIssues?.totalCount || 0) > 0) pendingParents.push(sub.number);
+              }
+
+              try {
+                while (pendingParents.length > 0) {
+                  const parentNum = pendingParents.shift();
+                  let cursor = null;
+                  do {
+                    const res = await github.graphql(descendantQuery, {
+                      owner,
+                      repo,
+                      issueNumber: parentNum,
+                      cursor,
+                    });
+                    const subPage = res.repository.issue?.subIssues;
+                    if (!subPage) break;
+                    for (const sub of subPage.nodes) {
+                      if (!isSameRepo(sub) || seenDescendants.has(sub.number)) continue;
+                      seenDescendants.add(sub.number);
+                      if (sub.state === 'OPEN' && hasLogin(sub, target)) toUnassign.push(sub.number);
+                      if ((sub.subIssues?.totalCount || 0) > 0) pendingParents.push(sub.number);
+                    }
+                    cursor = subPage.pageInfo.hasNextPage ? subPage.pageInfo.endCursor : null;
+                  } while (cursor);
+                }
+              } catch (error) {
+                core.warning(`Failed to fetch descendant sub-issues: ${error.message}`);
+                await reply('Could not check nested sub-issues right now. Please try again.');
+                return;
               }
 
               if (toUnassign.length === 0) {
@@ -289,7 +359,7 @@ jobs:
             const sameFamily = new Set([issueNumber, ...subIssues.map((sub) => sub.number), ...ancestorFamily]);
             if (issue.parent) {
               sameFamily.add(issue.parent.number);
-              for (const sibling of issue.parent.subIssues?.nodes || []) {
+              for (const sibling of (issue.parent.subIssues?.nodes || []).filter(isSameRepo)) {
                 sameFamily.add(sibling.number);
               }
             }

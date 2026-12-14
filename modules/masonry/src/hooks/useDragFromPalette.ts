@@ -43,6 +43,25 @@ export function clientToLocalPoint(
     };
 }
 
+/**
+ * Pulls a drop back inside the canvas so the dragged brick's top-left corner stays within it. A
+ * release over the palette or past the canvas edge is moved to the nearest edge instead of being
+ * thrown away, so a drop always lands somewhere visible.
+ *
+ * The corner is what a drop commits from, so the clamp works on the corner and then puts the grab
+ * offset back to return a client point.
+ */
+export function clampDropPoint(
+    client: Point,
+    grabOffset: Point,
+    rect: { left: number; top: number; right: number; bottom: number },
+): Point {
+    return {
+        x: Math.min(Math.max(client.x - grabOffset.x, rect.left), rect.right) + grabOffset.x,
+        y: Math.min(Math.max(client.y - grabOffset.y, rect.top), rect.bottom) + grabOffset.y,
+    };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface UseDragFromPaletteOptions {
@@ -61,8 +80,8 @@ export interface UseDragFromPaletteOptions {
  *
  * Owns the single interact.js draggable for the whole palette: one delegated selector scoped to
  * the workspace root, bound once on mount and released via `interactable.unset()`. The slot never
- * moves; a ghost overlay follows the pointer, and only a release inside the canvas commits a new
- * one-brick tower at the drop's canvas-local coordinates.
+ * moves; a ghost overlay follows the pointer, and a release commits a new one-brick tower at the
+ * drop's canvas-local coordinates, clamped into the canvas when the release lands outside it.
  */
 export function useDragFromPalette(options: UseDragFromPaletteOptions) {
     const { rootRef, canvasRef, ghostRef, bricksById } = options;
@@ -205,14 +224,15 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     const canvas = canvasRef.current;
                     if (!drag || !canvas) return;
 
-                    // Only a release with the pointer inside the canvas rect commits a drop.
+                    // A release over the palette or past the canvas edge used to be discarded
+                    // without a word. It is clamped to the nearest canvas edge instead, so the
+                    // drop lands where the user can see it.
                     const canvasRect = canvas.getBoundingClientRect();
-                    const isInsideCanvas =
-                        event.clientX >= canvasRect.left &&
-                        event.clientX <= canvasRect.right &&
-                        event.clientY >= canvasRect.top &&
-                        event.clientY <= canvasRect.bottom;
-                    if (!isInsideCanvas) return;
+                    const dropPoint = clampDropPoint(
+                        { x: event.clientX, y: event.clientY },
+                        drag.grabOffset,
+                        canvasRect,
+                    );
 
                     // A brand-new model instance per drop — never reuse the palette entry's id.
                     // The level is read here rather than closed over, since these listeners bind
@@ -224,15 +244,11 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     // A tower's position is in unpanned canvas coordinates, like every other
                     // tower's, so the pan comes back out of the drop point too.
                     const position = clientToLocalPoint(
-                        { x: event.clientX, y: event.clientY },
+                        dropPoint,
                         { x: canvasRect.left, y: canvasRect.top },
                         drag.grabOffset,
                         useWorkspaceViewportStore.getState().offset,
                     );
-
-                    // Prevent placing the brick if it is still partially over the palette. Judged
-                    // against the canvas edge itself, before the pan is taken out.
-                    if (event.clientX - drag.grabOffset.x < canvasRect.left) return;
 
                     const newTowerId = crypto.randomUUID();
                     createTower({

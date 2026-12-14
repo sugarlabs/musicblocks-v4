@@ -13,7 +13,7 @@ import type { PaletteBrickConfig } from '@/@types/palette.types';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 
-import { clientToLocalPoint, useDragFromPalette } from './useDragFromPalette';
+import { clampDropPoint, clientToLocalPoint, useDragFromPalette } from './useDragFromPalette';
 
 // -------------------------------------------------------------------------------------------------
 
@@ -175,6 +175,30 @@ describe('clientToLocalPoint', () => {
 
 // -------------------------------------------------------------------------------------------------
 
+describe('clampDropPoint', () => {
+  const RECT = { left: 300, top: 50, right: 1000, bottom: 700 };
+
+  it('leaves a drop that already sits inside the canvas alone', () => {
+    expect(clampDropPoint({ x: 500, y: 300 }, { x: 10, y: 5 }, RECT)).toEqual({ x: 500, y: 300 });
+  });
+
+  it('pulls a drop over the palette back to the canvas left edge', () => {
+    // Grabbed 40px in, so the corner sits at 260 — 40px over the palette, whose edge is at 300.
+    expect(clampDropPoint({ x: 300, y: 300 }, { x: 40, y: 0 }, RECT)).toEqual({ x: 340, y: 300 });
+  });
+
+  it('pulls a drop past the right and bottom edges back inside', () => {
+    expect(clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT)).toEqual({ x: 1000, y: 700 });
+  });
+
+  it('keeps the grab offset when the corner is clamped', () => {
+    // The corner lands on the bottom-left corner of the canvas, so the pointer keeps its grab.
+    expect(clampDropPoint({ x: 100, y: 1000 }, { x: 20, y: 15 }, RECT)).toEqual({ x: 320, y: 715 });
+  });
+});
+
+// -------------------------------------------------------------------------------------------------
+
 // The pan has to come back out of a drop, because a tower's position is stored in the same
 // unpanned coordinates every other tower's is. Driven through the draggable's own listeners, since
 // the conversion and the palette-overlap guard are both inside them rather than in exported maths.
@@ -216,14 +240,37 @@ describe('useDragFromPalette drop placement', () => {
     expect(droppedTowers()[0].position).toEqual({ x: 200, y: 200 });
   });
 
-  it('rejects a drop still overhanging the palette on a panned canvas', () => {
+  it('pulls a drop overhanging the palette back to the canvas edge', () => {
     const { slot } = mountPaletteDrag();
     useWorkspaceViewportStore.setState({ offset: { x: 200, y: 0 } });
 
     // The pointer is inside the canvas, but the brick was grabbed 40px in, so its left corner is
-    // still 20px over the palette.
+    // still 20px over the palette. The drop is pulled to the edge instead of being thrown away.
     dragSlotTo(slot, { x: 40, y: 0 }, { x: 320, y: 250 });
 
-    expect(droppedTowers()).toHaveLength(0);
+    expect(droppedTowers()).toHaveLength(1);
+    // The corner sits on the canvas edge, with the 200px pan taken back out of the position.
+    expect(droppedTowers()[0].position).toEqual({ x: -200, y: 200 });
+  });
+
+  it('places a drop released over the palette at the canvas edge', () => {
+    const { slot } = mountPaletteDrag();
+
+    // Released back over the palette, so the corner is clamped onto the canvas edge rather than
+    // the brick disappearing.
+    dragSlotTo(slot, { x: 10, y: 0 }, { x: 100, y: 250 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    expect(droppedTowers()[0].position).toEqual({ x: 0, y: 200 });
+  });
+
+  it('pulls a drop released below the canvas back inside', () => {
+    const { slot } = mountPaletteDrag();
+
+    // Released past the bottom edge, so the corner is clamped up onto it.
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 500, y: 900 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    expect(droppedTowers()[0].position).toEqual({ x: 200, y: 650 });
   });
 });

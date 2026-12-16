@@ -8,6 +8,7 @@ import { default as WToggleSwitch } from '.';
 export default {
   title: 'Common/WToggleSwitch',
   component: WToggleSwitch,
+  args: { label: 'Example switch' },
   parameters: {
     layout: 'centered',
   },

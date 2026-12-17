@@ -70,6 +70,15 @@ module.exports = {
             },
         },
 
+        // Packages with no TypeScript suppressions left. Add each package here once it is clean.
+        {
+            files: ['lib/*/src/**/*.ts', 'lib/*/src/**/*.tsx'],
+            rules: {
+                '@typescript-eslint/ban-ts-comment': 'error',
+                '@typescript-eslint/no-explicit-any': 'error',
+            },
+        },
+
         {
             files: ['**/*.json'],
 

@@ -6,7 +6,8 @@
   "main": "index.ts",
   "scripts": {
     "check": "tsc",
-    "lint": "eslint src --max-warnings 0"
+    "lint": "eslint src --max-warnings 0",
+    "test": "vitest run --config ../../vitest.config.ts"
   },
   "dependencies": {
     "@sugarlabs/mb4-module-engine.old": "*"

@@ -217,21 +217,12 @@ export function debugBoundingBoxCalculation(
 
     compoundBricksWithNested.forEach((node) => {
         const nodeId = node.brick.uuid;
-        const children = getNodeChildren(nodeId, allNodes);
         const bb = bbMap.get(nodeId);
         const memoMap = new Map<string, { w: number; h: number }>();
         const nestedAreaDims = calculateNestedAreaDimensions(nodeId, allNodes, memoMap);
 
-        const brickLabel = node.brick.name || node.brick.type || 'Unknown';
-
-        if (node.brick.connectionPoints.nested) {
-            const nestedPoint = node.brick.connectionPoints.nested;
-
-            const expectedHeight = Math.max(
-                node.brick.boundingBox.h,
-                nestedPoint.y + nestedAreaDims.h,
-            );
-            const actualHeight = bb?.h || 0;
+        if (node.brick.connectionPoints.nested && bb) {
+            void nestedAreaDims;
         }
     });
 

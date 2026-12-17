@@ -1,5 +1,4 @@
 import type { ExtendedTowerNode } from '../view/components/TowerView';
-import CompoundBrick from '../../brick/model/model';
 
 declare global {
     interface Window {
@@ -203,28 +202,11 @@ export function computeBoundingBoxes(
 
 // Enhanced debug function to show the exact problem
 export function debugBoundingBoxCalculation(
-    allNodes: Map<string, ExtendedTowerNode>,
-    bbMap: Map<string, { w: number; h: number }>,
+    _allNodes: Map<string, ExtendedTowerNode>,
+    _bbMap: Map<string, { w: number; h: number }>,
 ): void {
     if (window.__debugBoundingBoxRan) return;
     window.__debugBoundingBoxRan = true;
-
-    const compoundBricksWithNested = Array.from(allNodes.values()).filter(
-        (node) =>
-            node.brick instanceof CompoundBrick &&
-            getNodeChildren(node.brick.uuid, allNodes).nested.length > 0,
-    );
-
-    compoundBricksWithNested.forEach((node) => {
-        const nodeId = node.brick.uuid;
-        const bb = bbMap.get(nodeId);
-        const memoMap = new Map<string, { w: number; h: number }>();
-        const nestedAreaDims = calculateNestedAreaDimensions(nodeId, allNodes, memoMap);
-
-        if (node.brick.connectionPoints.nested && bb) {
-            void nestedAreaDims;
-        }
-    });
 
     setTimeout(() => {
         window.__debugBoundingBoxRan = false;

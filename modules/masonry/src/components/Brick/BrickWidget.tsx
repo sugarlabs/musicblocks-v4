@@ -198,8 +198,16 @@ function NumberboxWidget({
       type="number"
       defaultValue={widget.value as number}
       onChange={(e) => {
-        widget.value = parseFloat(e.target.value);
-        debouncedCommit();
+        const inputValue = e.target.value;
+        // Only update if the input is a valid number (not empty, not NaN, not Infinity)
+        // This prevents NaN from being stored and corrupting history snapshots.
+        const parsed = inputValue === '' ? null : parseFloat(inputValue);
+        if (parsed !== null && Number.isFinite(parsed)) {
+          widget.value = parsed;
+          debouncedCommit();
+        }
+        // If input is empty or invalid, we don't update widget.value,
+        // leaving the previous valid number intact.
       }}
       min={widget.min}
       max={widget.max}

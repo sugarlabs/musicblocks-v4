@@ -28,7 +28,6 @@ export const BrickWrapper: React.FC<BrickWrapperProps> = ({
   strokeColor,
   strokeWidth,
   scale,
-  shadow,
   tooltip,
   bboxArgs,
   visualState,

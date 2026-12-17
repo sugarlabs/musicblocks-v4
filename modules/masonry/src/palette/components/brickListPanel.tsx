@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState, useMemo, useCallback, Suspense } from 'react';
-import { defaultCategories as categories, PaletteMode } from '../utils/categories';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { PaletteMode } from '../utils/categories';
 
 import bricksData from '../config/brick-config.json';
 import type { BrickConfig } from '../utils/types';
@@ -102,15 +102,11 @@ const BrickListPanel: React.FC<BrickListPanelProps> = ({
   query,
   mode,
   onModeChange,
-  onClose,
   onCategoryInView,
 }) => {
   const [searchQuery, setSearchQuery] = useState(query);
   const containerRef = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
-  const [selectedBrick, setSelectedBrick] = useState<BrickConfig | null>(null);
-  const [isDetailView, setIsDetailView] = useState(false);
-  const brickListRef = useRef<HTMLDivElement>(null);
   const [draggedBrickId, setDraggedBrickId] = useState<string | null>(null);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
 
@@ -125,9 +121,8 @@ const BrickListPanel: React.FC<BrickListPanelProps> = ({
       const brickLabel = brick.label || '';
       return brickLabel.toLowerCase().includes(searchQuery.toLowerCase());
     });
-  }, [searchQuery, bricks]);
+  }, [searchQuery]);
 
-  const handleScroll = useCallback(() => {}, []);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -198,11 +193,6 @@ const BrickListPanel: React.FC<BrickListPanelProps> = ({
     };
   }, [draggedBrickId]);
 
-  const handleBrickClick = useCallback((brick: BrickConfig) => {
-    setSelectedBrick(brick);
-    setIsDetailView(true);
-  }, []);
-
   const groupedBricks = useMemo(() => {
     if (searchQuery.trim() === '') {
       const grouped = groupBricksByCategory(bricks);
@@ -210,75 +200,7 @@ const BrickListPanel: React.FC<BrickListPanelProps> = ({
     } else {
       return groupBricksByCategory(filteredBricks);
     }
-  }, [filteredBricks, searchQuery, bricks]);
-
-  const AsyncBrickView = React.memo(
-    ({ brick, onClick }: { brick: BrickConfig; onClick: (brick: BrickConfig) => void }) => {
-      const [BrickComponent, setBrickComponent] = React.useState<React.FC<BrickConfig> | null>(
-        null,
-      );
-      const [error, setError] = React.useState<unknown>(null);
-
-      useEffect(() => {
-        let isMounted = true;
-
-        const loadBrick = async () => {
-          try {
-            const Component = brickViews[brick.type];
-            if (!Component) {
-              throw new Error(`No view found for brick type: ${brick.type}`);
-            }
-
-            if (isMounted) {
-              setBrickComponent(() => Component);
-            }
-          } catch (err) {
-            if (isMounted) {
-              if (err instanceof Error) {
-                setError(err);
-              } else {
-                setError(new Error('An unknown error occurred'));
-              }
-            }
-          }
-        };
-
-        loadBrick();
-
-        return () => {
-          isMounted = false;
-        };
-      }, [brick.id, brick.type]);
-
-      if (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        return (
-          <div className="brick-default">
-            <div className="brick-name">Error loading brick</div>
-            <div className="brick-description">{errorMessage}</div>
-          </div>
-        );
-      }
-
-      if (error) {
-        return <div className="brick-item">Error loading brick: {String(error)}</div>;
-      }
-
-      if (!BrickComponent) {
-        return <div className="brick-item">Loading...</div>;
-      }
-
-      return (
-        <div className="brick-item" onClick={() => onClick(brick)}>
-          <Suspense fallback={<div>Loading...</div>}>
-            <BrickComponent {...brick} />
-          </Suspense>
-        </div>
-      );
-    },
-    (prevProps, nextProps) =>
-      prevProps.brick.id === nextProps.brick.id && prevProps.onClick === nextProps.onClick,
-  );
+  }, [filteredBricks, searchQuery]);
 
   return (
     <div className="brick-panel">
@@ -374,71 +296,5 @@ const BrickListPanel: React.FC<BrickListPanelProps> = ({
     </div>
   );
 };
-
-const AsyncBrickView = React.memo(
-  ({ brick, onClick }: { brick: BrickConfig; onClick: (brick: BrickConfig) => void }) => {
-    const [BrickComponent, setBrickComponent] = React.useState<React.FC<BrickConfig> | null>(null);
-    const [error, setError] = React.useState<unknown>(null);
-
-    useEffect(() => {
-      let isMounted = true;
-
-      const loadBrick = async () => {
-        try {
-          const Component = brickViews[brick.type];
-          if (!Component) {
-            throw new Error(`No view found for brick type: ${brick.type}`);
-          }
-
-          if (isMounted) {
-            setBrickComponent(() => Component);
-          }
-        } catch (err) {
-          if (isMounted) {
-            if (err instanceof Error) {
-              setError(err);
-            } else {
-              setError(new Error('An unknown error occurred'));
-            }
-          }
-        }
-      };
-
-      loadBrick();
-
-      return () => {
-        isMounted = false;
-      };
-    }, [brick.id, brick.type]);
-
-    if (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      return (
-        <div className="brick-default">
-          <div className="brick-name">Error loading brick</div>
-          <div className="brick-description">{errorMessage}</div>
-        </div>
-      );
-    }
-
-    if (error) {
-      return <div className="brick-item">Error loading brick: {String(error)}</div>;
-    }
-
-    if (!BrickComponent) {
-      return <div className="brick-item">Loading...</div>;
-    }
-
-    return (
-      <div className="brick-item" onClick={() => onClick(brick)}>
-        <Suspense fallback={<div>Loading...</div>}>
-          <BrickComponent {...brick} />
-        </Suspense>
-      </div>
-    );
-  },
-  (prevProps, nextProps) =>
-    prevProps.brick.id === nextProps.brick.id && prevProps.onClick === nextProps.onClick,
-);
 
 export default BrickListPanel;

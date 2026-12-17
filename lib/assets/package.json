@@ -6,7 +6,7 @@
   "main": "index.ts",
   "scripts": {
     "check": "tsc",
-    "lint": "eslint src",
+    "lint": "eslint src --max-warnings 0",
     "test": "vitest run --config ../../vitest.config.ts"
   }
 }

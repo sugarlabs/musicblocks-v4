@@ -7,7 +7,7 @@
   "scripts": {
     "storybook": "storybook dev -p 6006",
     "check": "tsc",
-    "lint": "eslint src"
+    "lint": "eslint src --max-warnings 0"
   },
   "peerDependencies": {
     "react": "~19.x",

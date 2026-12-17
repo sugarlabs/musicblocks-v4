@@ -9,6 +9,6 @@
     "coverage": "vitest run --coverage --passWithNoTests",
     "check": "tsc",
     "dev": "tsx src/sample/program-test.ts",
-    "lint": "eslint src"
+    "lint": "eslint src --max-warnings 0"
   }
 }

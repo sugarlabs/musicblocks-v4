@@ -130,7 +130,11 @@ export class BruteForceCollisionSpace extends CollisionSpace {
 // Leaves further split once they hold more than this many elements.
 const QUADTREE_MAX_ELEMENTS = 4;
 
-// quadtree-lib expects `width`/`height` (not our `w`/`h`) for its own bounding-box partitioning.
+/**
+ * Rectangle stored by quadtree-lib.
+ * x and y represent the top-left corner for quadtree indexing, while
+ * centerX and centerY preserve the original collision-object centre.
+ */
 type QuadtreeItem = Omit<CollisionObject, 'x' | 'y'> & {
     x: number;
     y: number;
@@ -141,8 +145,9 @@ type QuadtreeItem = Omit<CollisionObject, 'x' | 'y'> & {
 };
 
 /**
- * Converts our centre-based CollisionObject coordinates into the top-left-based
- * coordinates expected by quadtree-lib.
+ * Converts a centre-based collision object into the top-left-based rectangle
+ * used by quadtree-lib. The original centre is retained in centerX and centerY
+ * so collision calculations can restore the original coordinates.
  */
 function createQuadtreeItem(object: CollisionObject): QuadtreeItem {
     return {
@@ -157,8 +162,9 @@ function createQuadtreeItem(object: CollisionObject): QuadtreeItem {
 }
 
 /**
- * Converts a quadtree item back to centre-based CollisionObject coordinates
- * so collision calculations use the original coordinate convention.
+ * Restores a quadtree item to centre-based collision coordinates.
+ * The item's x and y are top-left indexing coordinates; centerX and centerY
+ * retain the original collision-object centre.
  */
 function toCollisionObject(item: QuadtreeItem): CollisionObject {
     return {
@@ -170,7 +176,10 @@ function toCollisionObject(item: QuadtreeItem): CollisionObject {
     };
 }
 
-/** Collision space that partitions in-bounds objects into a quadtree. */
+/**
+ * Collision space that indexes in-bounds objects in a quadtree
+ * and stores out-of-bounds objects separately.
+ */
 export class QuadtreeCollisionSpace extends CollisionSpace {
     private _tree: Quadtree<QuadtreeItem>;
     private _itemsById = new Map<number, QuadtreeItem>();
@@ -224,7 +233,11 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
             }
             this._outOfBoundsItems.delete(item.id);
 
-            const updatedItem = createQuadtreeItem(object);
+            const updatedItem = createQuadtreeItem({
+                ...toCollisionObject(item),
+                x: object.x,
+                y: object.y,
+            });
 
             this._itemsById.set(object.id, updatedItem);
             this._storeItem(updatedItem);

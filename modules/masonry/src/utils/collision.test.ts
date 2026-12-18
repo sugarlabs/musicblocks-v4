@@ -101,12 +101,11 @@ describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
         space.setOptions({ shape: 'square', threshold: 0 });
 
         space.createObjects([{ id: 1, x: 50, y: 50, w: 20, h: 20 }]);
-
         expect(
             space.checkCollision({
                 id: 999,
-                x: 90,
-                y: 90,
+                x: 10,
+                y: 10,
                 w: 100,
                 h: 100,
             }),
@@ -182,6 +181,16 @@ describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
 
         space.updateObjects([{ id: 1, x: 75, y: 50, w: 20, h: 20 }]);
         expect(space.checkCollision(probe)).toEqual([1]);
+    });
+
+    it('preserves object dimensions when updating its position', () => {
+        const space = new SpaceClass(200, 200);
+        space.setOptions({ shape: 'square', threshold: 0 });
+        space.createObjects([{ id: 1, x: 50, y: 50, w: 20, h: 20 }]);
+        space.updateObjects([{ id: 1, x: 75, y: 50, w: 100, h: 100 }]);
+        expect(
+            space.checkCollision({ id: 999, x: 90, y: 50, w: 10, h: 10 }),
+        ).toEqual([]);
     });
 
     it('reset clears tracked objects and restores the default shape/threshold', () => {

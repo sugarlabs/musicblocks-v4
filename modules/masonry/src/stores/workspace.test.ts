@@ -196,7 +196,6 @@ describe('Workspace Store Collision Space', () => {
 
     it('cleans up argument collision points when a tower is removed', () => {
         const root = expressionTree;
-        listNodes(root).forEach((node, i) => node.model.setPosition(100 + i * 40, 200));
 
         act(() => {
             useWorkspaceStore.getState().createTower({

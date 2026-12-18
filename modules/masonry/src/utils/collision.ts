@@ -93,13 +93,7 @@ export class BruteForceCollisionSpace extends CollisionSpace {
 
     public createObjects(objects: CollisionObject[]): void {
         for (const object of objects) {
-            const inBounds =
-                object.x > object.w / 2 &&
-                object.x < this._width - object.w / 2 &&
-                object.y > object.h / 2 &&
-                object.y < this._height - object.h / 2;
-
-            if (inBounds) this._objects.push(object);
+            this._objects.push(object);
         }
     }
 
@@ -108,6 +102,7 @@ export class BruteForceCollisionSpace extends CollisionSpace {
 
         this._objects = this._objects.map((object) => {
             const position = positionById.get(object.id);
+
             return position === undefined ? object : { ...object, x: position.x, y: position.y };
         });
     }
@@ -135,13 +130,60 @@ export class BruteForceCollisionSpace extends CollisionSpace {
 // Leaves further split once they hold more than this many elements.
 const QUADTREE_MAX_ELEMENTS = 4;
 
-// quadtree-lib expects `width`/`height` (not our `w`/`h`) for its own bounding-box partitioning.
-type QuadtreeItem = CollisionObject & { width: number; height: number };
+/**
+ * Rectangle stored by quadtree-lib.
+ * x and y represent the top-left corner for quadtree indexing, while
+ * centerX and centerY preserve the original collision-object centre.
+ */
+type QuadtreeItem = Omit<CollisionObject, 'x' | 'y'> & {
+    x: number;
+    y: number;
+    centerX: number;
+    centerY: number;
+    width: number;
+    height: number;
+};
 
-/** Collision space that partitions objects into a quadtree to narrow down collision checks. */
+/**
+ * Converts a centre-based collision object into the top-left-based rectangle
+ * used by quadtree-lib. The original centre is retained in centerX and centerY
+ * so collision calculations can restore the original coordinates.
+ */
+function createQuadtreeItem(object: CollisionObject): QuadtreeItem {
+    return {
+        ...object,
+        x: object.x - object.w / 2,
+        y: object.y - object.h / 2,
+        centerX: object.x,
+        centerY: object.y,
+        width: object.w,
+        height: object.h,
+    };
+}
+
+/**
+ * Restores a quadtree item to centre-based collision coordinates.
+ * The item's x and y are top-left indexing coordinates; centerX and centerY
+ * retain the original collision-object centre.
+ */
+function toCollisionObject(item: QuadtreeItem): CollisionObject {
+    return {
+        id: item.id,
+        x: item.centerX,
+        y: item.centerY,
+        w: item.w,
+        h: item.h,
+    };
+}
+
+/**
+ * Collision space that indexes in-bounds objects in a quadtree
+ * and stores out-of-bounds objects separately.
+ */
 export class QuadtreeCollisionSpace extends CollisionSpace {
     private _tree: Quadtree<QuadtreeItem>;
     private _itemsById = new Map<number, QuadtreeItem>();
+    private _outOfBoundsItems = new Map<number, QuadtreeItem>();
 
     constructor(width: number, height: number) {
         super(width, height);
@@ -152,19 +194,32 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
         });
     }
 
+    /** Whether an item's complete bounding box fits inside the quadtree root. */
+    private _isWithinBounds(item: QuadtreeItem): boolean {
+        return (
+            item.x >= 0 &&
+            item.y >= 0 &&
+            item.x + item.width <= this._width &&
+            item.y + item.height <= this._height
+        );
+    }
+
+    /** Adds an item to the appropriate storage based on its bounds. */
+    private _storeItem(item: QuadtreeItem): void {
+        if (this._isWithinBounds(item)) {
+            this._tree.push(item);
+            this._outOfBoundsItems.delete(item.id);
+        } else {
+            this._outOfBoundsItems.set(item.id, item);
+        }
+    }
+
     public createObjects(objects: CollisionObject[]): void {
         for (const object of objects) {
-            const inBounds =
-                object.x > object.w / 2 &&
-                object.x < this._width - object.w / 2 &&
-                object.y > object.h / 2 &&
-                object.y < this._height - object.h / 2;
+            const item = createQuadtreeItem(object);
 
-            if (!inBounds) continue;
-
-            const item: QuadtreeItem = { ...object, width: object.w, height: object.h };
             this._itemsById.set(item.id, item);
-            this._tree.push(item);
+            this._storeItem(item);
         }
     }
 
@@ -173,12 +228,19 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
             const item = this._itemsById.get(object.id);
             if (!item) continue;
 
-            // The tree indexes by position at insertion time, so a moved item must be removed
-            // and re-pushed rather than mutated in place.
-            this._tree.remove(item);
-            item.x = object.x;
-            item.y = object.y;
-            this._tree.push(item);
+            if (this._isWithinBounds(item)) {
+                this._tree.remove(item);
+            }
+            this._outOfBoundsItems.delete(item.id);
+
+            const updatedItem = createQuadtreeItem({
+                ...toCollisionObject(item),
+                x: object.x,
+                y: object.y,
+            });
+
+            this._itemsById.set(object.id, updatedItem);
+            this._storeItem(updatedItem);
         }
     }
 
@@ -187,23 +249,51 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
             const item = this._itemsById.get(id);
             if (!item) continue;
 
-            this._tree.remove(item);
+            if (this._isWithinBounds(item)) {
+                this._tree.remove(item);
+            }
+            this._outOfBoundsItems.delete(id);
             this._itemsById.delete(id);
         }
     }
 
     public checkCollision(object: CollisionObject): number[] {
-        const probe: QuadtreeItem = { ...object, width: object.w, height: object.h };
+        const probe = createQuadtreeItem(object);
 
-        // Excludes a same-id match, in case `object` is itself already tracked by the space.
-        return this._tree
-            .colliding(probe, (a, b) => a.id !== b.id && this._collides(a, b))
-            .map((item) => item.id);
+        // Out-of-bounds probes cannot reliably traverse the quadtree's child nodes.
+        // Scan all tracked objects to avoid missing root-crossing collisions.
+        if (!this._isWithinBounds(probe)) {
+            return Array.from(this._itemsById.values())
+                .filter(
+                    (item) =>
+                        item.id !== object.id && this._collides(object, toCollisionObject(item)),
+                )
+                .map((item) => item.id);
+        }
+
+        // Query in-bounds objects through the quadtree.
+        const treeMatches = this._tree.colliding(
+            probe,
+            (a, b) => a.id !== b.id && this._collides(toCollisionObject(a), toCollisionObject(b)),
+        );
+
+        // Root-crossing objects are stored separately and must always be checked.
+        const outOfBoundsMatches = Array.from(this._outOfBoundsItems.values()).filter(
+            (item) => item.id !== object.id && this._collides(object, toCollisionObject(item)),
+        );
+
+        return [
+            ...new Set([
+                ...treeMatches.map((item) => item.id),
+                ...outOfBoundsMatches.map((item) => item.id),
+            ]),
+        ];
     }
 
     public override reset(): void {
         super.reset();
         this._tree.clear();
         this._itemsById.clear();
+        this._outOfBoundsItems.clear();
     }
 }

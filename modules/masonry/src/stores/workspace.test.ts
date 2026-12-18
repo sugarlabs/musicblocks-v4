@@ -172,10 +172,6 @@ describe('Workspace Store Collision Space', () => {
     it('extracts and syncs argument connectors correctly', () => {
         const root = expressionTree;
 
-        // Spread node positions well inside the space so no connector lands near the origin and
-        // gets dropped by the collision space's in-bounds check.
-        listNodes(root).forEach((node, i) => node.model.setPosition(100 + i * 40, 200));
-
         act(() => {
             useWorkspaceStore.getState().syncArgumentConnectors('tower-1', root);
         });
@@ -200,7 +196,6 @@ describe('Workspace Store Collision Space', () => {
 
     it('cleans up argument collision points when a tower is removed', () => {
         const root = expressionTree;
-        listNodes(root).forEach((node, i) => node.model.setPosition(100 + i * 40, 200));
 
         act(() => {
             useWorkspaceStore.getState().createTower({
@@ -1078,7 +1073,7 @@ describe('Workspace Store Collision Space', () => {
 
     describe('connector points after a scale change', () => {
         /** A statement carrying a value in its one slot, so both collision spaces have work to do. */
-        function setupScaledTower() {
+        function setupScaledTower(position: Point = { x: 300, y: 200 }) {
             const root = makeEmptyStatement('scaled', 1, false);
             const arg = makeEmptyValue('scaled-arg');
             root.args[0] = arg;
@@ -1097,9 +1092,9 @@ describe('Workspace Store Collision Space', () => {
                 root.model.argDims = [{ w: arg.model.dims.w, h: arg.model.dims.h }];
                 root.model.computeOutline();
 
-                root.model.setPosition(300, 200);
+                root.model.setPosition(position.x, position.y);
                 const slot = root.model.bounds.args![0]!;
-                arg.model.setPosition(300 + slot.x, 200 + slot.y);
+                arg.model.setPosition(position.x + slot.x, position.y + slot.y);
 
                 act(() => {
                     const store = useWorkspaceStore.getState();
@@ -1112,7 +1107,7 @@ describe('Workspace Store Collision Space', () => {
                 useWorkspaceStore.getState().createTower({
                     id: 'scaled-tower',
                     root,
-                    position: { x: 300, y: 200 },
+                    position,
                 });
             });
 
@@ -1171,6 +1166,29 @@ describe('Workspace Store Collision Space', () => {
                 const bounds = meta.type === 'output' ? afterOutput : afterInput;
                 const hits = hitsAt(state.argumentCollisionSpace, worldPoint(owner, bounds));
                 expect(hits).toContain(meta.id);
+            }
+        });
+
+        it('registers argument connectors outside the collision-space bounds', () => {
+            const { root, arg, layoutAt } = setupScaledTower({ x: 6000, y: 6000 });
+
+            layoutAt(1);
+
+            const afterInput = root.model.getConnectorCoords().inputs[0]!;
+            const afterOutput = arg.model.getConnectorCoords().output!;
+            const state = useWorkspaceStore.getState();
+            const metas = Object.values(state.argumentConnectors);
+
+            expect(metas.some((meta) => meta.type === 'input')).toBe(true);
+            expect(metas.some((meta) => meta.type === 'output')).toBe(true);
+
+            for (const meta of metas) {
+                const owner = meta.brickId === arg.model.id ? arg.model : root.model;
+                const bounds = meta.type === 'output' ? afterOutput : afterInput;
+
+                expect(hitsAt(state.argumentCollisionSpace, worldPoint(owner, bounds))).toContain(
+                    meta.id,
+                );
             }
         });
 

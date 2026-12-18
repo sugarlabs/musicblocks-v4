@@ -93,13 +93,7 @@ export class BruteForceCollisionSpace extends CollisionSpace {
 
     public createObjects(objects: CollisionObject[]): void {
         for (const object of objects) {
-            const inBounds =
-                object.x > object.w / 2 &&
-                object.x < this._width - object.w / 2 &&
-                object.y > object.h / 2 &&
-                object.y < this._height - object.h / 2;
-
-            if (inBounds) this._objects.push(object);
+            this._objects.push(object);
         }
     }
 
@@ -154,15 +148,11 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
 
     public createObjects(objects: CollisionObject[]): void {
         for (const object of objects) {
-            const inBounds =
-                object.x > object.w / 2 &&
-                object.x < this._width - object.w / 2 &&
-                object.y > object.h / 2 &&
-                object.y < this._height - object.h / 2;
-
-            if (!inBounds) continue;
-
-            const item: QuadtreeItem = { ...object, width: object.w, height: object.h };
+            const item: QuadtreeItem = {
+                ...object,
+                width: object.w,
+                height: object.h,
+            };
             this._itemsById.set(item.id, item);
             this._tree.push(item);
         }

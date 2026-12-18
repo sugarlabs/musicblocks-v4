@@ -21,14 +21,22 @@ const SPACE_CLASSES: {
 ];
 
 describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
-    it('drops objects placed too close to the edge', () => {
+    it('detects objects beyond the positive collision-space boundary', () => {
         const space = new SpaceClass(100, 100);
         space.setOptions({ shape: 'square', threshold: 0 });
 
-        // half = 10, so a centre of 5 falls outside the valid [10, 90] margin on both axes
-        space.createObjects([{ id: 1, x: 5, y: 5, w: 20, h: 20 }]);
+        space.createObjects([{ id: 1, x: 6000, y: 6000, w: 20, h: 20 }]);
 
-        expect(space.checkCollision({ id: 999, x: 5, y: 5, w: 20, h: 20 })).toEqual([]);
+        expect(space.checkCollision({ id: 999, x: 6000, y: 6000, w: 20, h: 20 })).toEqual([1]);
+    });
+
+    it('detects objects at negative coordinates', () => {
+        const space = new SpaceClass(100, 100);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects([{ id: 1, x: -200, y: -200, w: 20, h: 20 }]);
+
+        expect(space.checkCollision({ id: 999, x: -200, y: -200, w: 20, h: 20 })).toEqual([1]);
     });
 
     it('keeps objects placed within the valid margin', () => {

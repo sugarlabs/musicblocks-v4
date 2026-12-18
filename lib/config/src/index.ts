@@ -189,11 +189,14 @@ export function registerElements(
                 if (!(classification.group in entries)) {
                     entries[classification.group] = { entries: {} };
                 }
-                // @ts-ignore
-                entries[classification.group].entries = {
-                    ...entries[classification.group].entries,
-                    [identifier]: { ...rest },
-                };
+                // Typed before the cast, which would not notice a missing `category`.
+                const entry: Omit<IElementSpecification, 'classification'> & { category: string } =
+                    {
+                        ...rest,
+                        category: classification.category,
+                    };
+                entries[classification.group].entries[identifier] =
+                    entry as IElementSpecificationEntries[string]['entries'][string];
             });
             console.log(entries);
             registerElementSpecificationEntries(entries);

@@ -139,6 +139,11 @@ type QuadtreeItem = Omit<CollisionObject, 'x' | 'y'> & {
     width: number;
     height: number;
 };
+
+/**
+ * Converts our centre-based CollisionObject coordinates into the top-left-based
+ * coordinates expected by quadtree-lib.
+ */
 function createQuadtreeItem(object: CollisionObject): QuadtreeItem {
     return {
         ...object,
@@ -151,6 +156,10 @@ function createQuadtreeItem(object: CollisionObject): QuadtreeItem {
     };
 }
 
+/**
+ * Converts a quadtree item back to centre-based CollisionObject coordinates
+ * so collision calculations use the original coordinate convention.
+ */
 function toCollisionObject(item: QuadtreeItem): CollisionObject {
     return {
         id: item.id,
@@ -161,10 +170,11 @@ function toCollisionObject(item: QuadtreeItem): CollisionObject {
     };
 }
 
-/** Collision space that partitions objects into a quadtree to narrow down collision checks. */
+/** Collision space that partitions in-bounds objects into a quadtree. */
 export class QuadtreeCollisionSpace extends CollisionSpace {
     private _tree: Quadtree<QuadtreeItem>;
     private _itemsById = new Map<number, QuadtreeItem>();
+    private _outOfBoundsItems = new Map<number, QuadtreeItem>();
 
     constructor(width: number, height: number) {
         super(width, height);
@@ -175,12 +185,32 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
         });
     }
 
+    /** Whether an item's complete bounding box fits inside the quadtree root. */
+    private _isWithinBounds(item: QuadtreeItem): boolean {
+        return (
+            item.x >= 0 &&
+            item.y >= 0 &&
+            item.x + item.width <= this._width &&
+            item.y + item.height <= this._height
+        );
+    }
+
+    /** Adds an item to the appropriate storage based on its bounds. */
+    private _storeItem(item: QuadtreeItem): void {
+        if (this._isWithinBounds(item)) {
+            this._tree.push(item);
+            this._outOfBoundsItems.delete(item.id);
+        } else {
+            this._outOfBoundsItems.set(item.id, item);
+        }
+    }
+
     public createObjects(objects: CollisionObject[]): void {
         for (const object of objects) {
             const item = createQuadtreeItem(object);
 
             this._itemsById.set(item.id, item);
-            this._tree.push(item);
+            this._storeItem(item);
         }
     }
 
@@ -189,12 +219,15 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
             const item = this._itemsById.get(object.id);
             if (!item) continue;
 
-            this._tree.remove(item);
+            if (this._isWithinBounds(item)) {
+                this._tree.remove(item);
+            }
+            this._outOfBoundsItems.delete(item.id);
 
             const updatedItem = createQuadtreeItem(object);
 
             this._itemsById.set(object.id, updatedItem);
-            this._tree.push(updatedItem);
+            this._storeItem(updatedItem);
         }
     }
 
@@ -203,7 +236,10 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
             const item = this._itemsById.get(id);
             if (!item) continue;
 
-            this._tree.remove(item);
+            if (this._isWithinBounds(item)) {
+                this._tree.remove(item);
+            }
+            this._outOfBoundsItems.delete(id);
             this._itemsById.delete(id);
         }
     }
@@ -211,18 +247,40 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
     public checkCollision(object: CollisionObject): number[] {
         const probe = createQuadtreeItem(object);
 
-        return this._tree
-            .colliding(
-                probe,
-                (a, b) =>
-                    a.id !== b.id && this._collides(toCollisionObject(a), toCollisionObject(b)),
-            )
-            .map((item) => item.id);
+        // Out-of-bounds probes cannot reliably traverse the quadtree's child nodes.
+        // Scan all tracked objects to avoid missing root-crossing collisions.
+        if (!this._isWithinBounds(probe)) {
+            return Array.from(this._itemsById.values())
+                .filter(
+                    (item) =>
+                        item.id !== object.id && this._collides(object, toCollisionObject(item)),
+                )
+                .map((item) => item.id);
+        }
+
+        // Query in-bounds objects through the quadtree.
+        const treeMatches = this._tree.colliding(
+            probe,
+            (a, b) => a.id !== b.id && this._collides(toCollisionObject(a), toCollisionObject(b)),
+        );
+
+        // Root-crossing objects are stored separately and must always be checked.
+        const outOfBoundsMatches = Array.from(this._outOfBoundsItems.values()).filter(
+            (item) => item.id !== object.id && this._collides(object, toCollisionObject(item)),
+        );
+
+        return [
+            ...new Set([
+                ...treeMatches.map((item) => item.id),
+                ...outOfBoundsMatches.map((item) => item.id),
+            ]),
+        ];
     }
 
     public override reset(): void {
         super.reset();
         this._tree.clear();
         this._itemsById.clear();
+        this._outOfBoundsItems.clear();
     }
 }

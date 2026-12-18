@@ -70,6 +70,32 @@ describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
                 .sort((a, b) => a - b),
         ).toEqual([1, 2, 3, 4, 5]);
     });
+    it('detects root-crossing objects from negative-side probes', () => {
+        const space = new SpaceClass(100, 100);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects(
+            Array.from({ length: 5 }, (_, index) => ({
+                id: index + 1,
+                x: -1,
+                y: -1,
+                w: 4,
+                h: 4,
+            })),
+        );
+
+        expect(
+            space
+                .checkCollision({
+                    id: 999,
+                    x: -50,
+                    y: -50,
+                    w: 100,
+                    h: 100,
+                })
+                .sort((a, b) => a - b),
+        ).toEqual([1, 2, 3, 4, 5]);
+    });
     it('detects collisions using object centres with different sizes', () => {
         const space = new SpaceClass(400, 400);
         space.setOptions({ shape: 'square', threshold: 0 });

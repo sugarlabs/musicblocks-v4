@@ -46,6 +46,7 @@ export interface ResolveArgumentConnectionParams {
 function resolveOutputIntoSlot(
     dragged: TowerState,
     { space, connectors, towers }: ResolveArgumentConnectionParams,
+    onlyOccupied = false,
 ): ArgumentConnection | null {
     const child = dragged.root;
     if (child.kind !== 'value' && child.kind !== 'expression') return null;
@@ -71,8 +72,9 @@ function resolveOutputIntoSlot(
         const parent = findNode(host.root, meta.brickId);
         if (!parent || (parent.kind !== 'expression' && parent.kind !== 'statement')) continue;
 
-        // Empty-only: no displace, no replace.
-        if (parent.args[meta.slotIndex] !== null) continue;
+        // Empty-only for valid drops; occupied-only for invalid-target preview fallback.
+        const isOccupied = parent.args[meta.slotIndex] !== null;
+        if (onlyOccupied ? !isOccupied : isOccupied) continue;
 
         const input = parent.model.getConnectorCoords().inputs[meta.slotIndex];
         if (!input) continue;
@@ -114,6 +116,19 @@ export function resolveArgumentConnection(
     if (!dragged) return null;
 
     return resolveOutputIntoSlot(dragged, params);
+}
+
+/**
+ * Preview-only lookup for the nearest occupied argument slot within snap distance, so the snap
+ * hint overlay can show invalid-target feedback without allowing a drop to connect.
+ */
+export function resolveBlockedArgumentConnection(
+    params: ResolveArgumentConnectionParams,
+): ArgumentConnection | null {
+    const dragged = params.towers[params.draggedTowerId];
+    if (!dragged) return null;
+
+    return resolveOutputIntoSlot(dragged, params, true);
 }
 
 /**

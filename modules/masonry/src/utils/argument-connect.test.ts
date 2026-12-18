@@ -4,7 +4,11 @@ import type { ArgumentConnectorMeta, TowerState } from '@/@types/workspace.types
 import { makeEmptyExpression, makeEmptyStatement, makeEmptyValue } from '@/mocks/tower';
 
 import { extractArgumentConnectors } from './argument-collision';
-import { joinArg, resolveArgumentConnection } from './argument-connect';
+import {
+    joinArg,
+    resolveArgumentConnection,
+    resolveBlockedArgumentConnection,
+} from './argument-connect';
 import { QuadtreeCollisionSpace } from './collision';
 
 /**
@@ -254,5 +258,32 @@ describe('joinArg', () => {
         expect(parent.args[0]).toBe(child);
         expect(child.parent).toBe(parent);
         expect(child.args[0]).toBe(leaf);
+    });
+});
+
+describe('resolveBlockedArgumentConnection', () => {
+    it('finds an occupied slot for preview while resolveArgumentConnection still refuses it', () => {
+        const host = makeEmptyExpression('host', 1);
+        host.args[0] = makeEmptyValue('existing');
+        host.model.setPosition(500, 500);
+        const dragged = makeEmptyValue('dragged');
+
+        const { space, connectors, towers } = workspace([
+            { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+            {
+                id: 'dragged-tower',
+                root: dragged,
+                position: positionOutputAt(dragged, slotCenter(host, 0)),
+            },
+        ]);
+
+        const params = { draggedTowerId: 'dragged-tower', space, connectors, towers };
+        expect(resolveArgumentConnection(params)).toBeNull();
+        expect(resolveBlockedArgumentConnection(params)).toMatchObject({
+            parent: host,
+            child: dragged,
+            slotIndex: 0,
+            hostTowerId: 'host-tower',
+        });
     });
 });

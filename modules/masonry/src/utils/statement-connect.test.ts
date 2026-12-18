@@ -8,6 +8,7 @@ import { extractStatementConnectors } from './statement-collision';
 import { traverseTopDown } from './tower-traversal';
 import {
     joinStatement,
+    resolveBlockedStatementConnection,
     resolveStatementConnection,
     type StatementSocket,
 } from './statement-connect';
@@ -545,5 +546,88 @@ describe('joinStatement', () => {
         expect(tail.prev).toBe(child);
         expect(tail.next).toBe(displaced);
         expect(displaced.prev).toBe(tail);
+    });
+});
+
+describe('resolveBlockedStatementConnection', () => {
+    it('finds an occupied nestedNext socket while resolveStatementConnection refuses it', () => {
+        const host = makeEmptyStatement('host', 0, true);
+        const existing = makeEmptyStatement('existing', 0);
+        host.nestedNext = existing;
+        existing.prev = host;
+        host.model.nestingDims = { w: existing.model.dims.w, h: existing.model.dims.h };
+        host.model.computeOutline();
+        traverseTopDown(host, { x: 500, y: 500 });
+
+        const dragged = makeEmptyStatement('dragged', 0);
+        const { space, connectors, towers } = workspace([
+            { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+            {
+                id: 'dragged-tower',
+                root: dragged,
+                position: positionNotchAt(dragged, 'prev', notchCenter(host, 'nestedNext')),
+            },
+        ]);
+
+        const blocked = resolveBlockedStatementConnection({
+            draggedTowerId: 'dragged-tower',
+            space,
+            connectors,
+            towers,
+        });
+        expect(blocked).toMatchObject({
+            parent: host,
+            child: dragged,
+            socket: 'nestedNext',
+            hostTowerId: 'host-tower',
+        });
+    });
+
+    it('finds an occupied next socket when dragged tower has no free tail, and skips seam insertion', () => {
+        const host = makeEmptyStatement('host', 0);
+        const existing = makeEmptyStatement('existing', 0, false, false);
+        host.next = existing;
+        existing.prev = host;
+        traverseTopDown(host, { x: 500, y: 500 });
+
+        const capDragged = makeEmptyStatement('cap', 0, false, false);
+        const capWs = workspace([
+            { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+            {
+                id: 'cap-tower',
+                root: capDragged,
+                position: positionNotchAt(capDragged, 'prev', notchCenter(host, 'next')),
+            },
+        ]);
+
+        expect(
+            resolveStatementConnection({
+                draggedTowerId: 'cap-tower',
+                ...capWs,
+            }),
+        ).toBeNull();
+        expect(
+            resolveBlockedStatementConnection({
+                draggedTowerId: 'cap-tower',
+                ...capWs,
+            }),
+        ).toMatchObject({ parent: host, socket: 'next' });
+
+        // Dragging a statement with a free tail onto occupied `next` is valid seam insertion, not blocked.
+        const freeDragged = makeEmptyStatement('free', 0);
+        const freeWs = workspace([
+            { id: 'host-tower', root: host, position: { x: 500, y: 500 } },
+            {
+                id: 'free-tower',
+                root: freeDragged,
+                position: positionNotchAt(freeDragged, 'prev', notchCenter(host, 'next')),
+            },
+        ]);
+        expect(
+            resolveBlockedStatementConnection({
+                draggedTowerId: 'free-tower',
+                ...freeWs,
+            }),
+        ).toBeNull();
     });
 });

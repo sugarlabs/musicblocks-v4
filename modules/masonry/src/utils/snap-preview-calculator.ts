@@ -4,8 +4,14 @@ import type { ArgumentConnection } from '@/utils/argument-connect';
 import type { StatementConnection } from '@/utils/statement-connect';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useBrickLayoutStore } from '@/stores/brick';
-import { resolveArgumentConnection } from '@/utils/argument-connect';
-import { resolveStatementConnection } from '@/utils/statement-connect';
+import {
+    resolveArgumentConnection,
+    resolveBlockedArgumentConnection,
+} from '@/utils/argument-connect';
+import {
+    resolveBlockedStatementConnection,
+    resolveStatementConnection,
+} from '@/utils/statement-connect';
 import { ActiveTargetMeta } from '@/stores/connection-preview';
 
 import { SCALE_LEVEL_CONFIG } from '@/utils/constants';
@@ -88,12 +94,21 @@ export function computeArgumentPreview(
     };
 }
 
+function socketCentroid(
+    parent: StatementConnection['parent'] | ArgumentConnection['parent'],
+    bounds: Point | null | undefined,
+): Point {
+    const parentCoords = useBrickLayoutStore.getState().coords[parent.model.id] || { x: 0, y: 0 };
+    const hostScale = SCALE_LEVEL_CONFIG[parent.model.scaleLevel].brickScale;
+    return {
+        x: parentCoords.x + (bounds ? bounds.x * hostScale : 0),
+        y: parentCoords.y + (bounds ? bounds.y * hostScale : 0),
+    };
+}
+
 /**
- * Analyzes the workspace to find the closest valid connection point for a dragged tower.
- *
- * 1. Queries the collision engine for the closest statement and argument connections.
- * 2. Compares the two to find the absolute closest candidate.
- * 3. Calculates the geometric centroid (for the hint overlay) and the snap position (for the ghost block).
+ * Analyzes the workspace to find the closest valid connection point for a dragged tower, falling
+ * back to the closest blocked (occupied) socket so the hint overlay can render invalid feedback.
  *
  * @returns Metadata about the target connection, or null if nothing is close enough.
  */
@@ -103,34 +118,27 @@ export function resolveCandidateConnection(
 ): {
     target: ActiveTargetMeta;
     isValid: boolean;
-    snapPosition: Point;
+    snapPosition: Point | null;
 } | null {
-    const argument = resolveArgumentConnection({
+    const argumentParams = {
         draggedTowerId,
         space: store.argumentCollisionSpace,
         connectors: store.argumentConnectors,
         towers: store.towers,
-    });
-
-    const statement = resolveStatementConnection({
+    };
+    const statementParams = {
         draggedTowerId,
         space: store.statementCollisionSpace,
         connectors: store.statementConnectors,
         towers: store.towers,
-    });
+    };
+
+    const argument = resolveArgumentConnection(argumentParams);
+    const statement = resolveStatementConnection(statementParams);
 
     if (statement !== null && (argument === null || statement.distance < argument.distance)) {
         const preview = computeStatementPreview(statement, store);
-        const parentCoords = useBrickLayoutStore.getState().coords[statement.parent.model.id] || {
-            x: 0,
-            y: 0,
-        };
         const bounds = statement.parent.model.getConnectorCoords()[statement.socket];
-
-        const hostScale = SCALE_LEVEL_CONFIG[statement.parent.model.scaleLevel].brickScale;
-        const cx = parentCoords.x + (bounds ? bounds.x * hostScale : 0);
-        const cy = parentCoords.y + (bounds ? bounds.y * hostScale : 0);
-
         return {
             target: {
                 draggedTowerId,
@@ -138,7 +146,7 @@ export function resolveCandidateConnection(
                 targetBrickId: statement.parent.model.id,
                 type: 'statement',
                 distance: statement.distance,
-                centroid: { x: cx, y: cy },
+                centroid: socketCentroid(statement.parent, bounds),
             },
             ...preview,
         };
@@ -146,16 +154,7 @@ export function resolveCandidateConnection(
 
     if (argument !== null) {
         const preview = computeArgumentPreview(argument, store);
-        const parentCoords = useBrickLayoutStore.getState().coords[argument.parent.model.id] || {
-            x: 0,
-            y: 0,
-        };
         const bounds = argument.parent.model.getConnectorCoords().inputs[argument.slotIndex];
-
-        const hostScale = SCALE_LEVEL_CONFIG[argument.parent.model.scaleLevel].brickScale;
-        const cx = parentCoords.x + (bounds ? bounds.x * hostScale : 0);
-        const cy = parentCoords.y + (bounds ? bounds.y * hostScale : 0);
-
         return {
             target: {
                 draggedTowerId,
@@ -163,9 +162,49 @@ export function resolveCandidateConnection(
                 targetBrickId: argument.parent.model.id,
                 type: 'argument',
                 distance: argument.distance,
-                centroid: { x: cx, y: cy },
+                centroid: socketCentroid(argument.parent, bounds),
             },
             ...preview,
+        };
+    }
+
+    // Valid targets always win so a preview never shows red where a drop would still connect.
+    const blockedStatement = resolveBlockedStatementConnection(statementParams);
+    const blockedArgument = resolveBlockedArgumentConnection(argumentParams);
+
+    if (
+        blockedStatement !== null &&
+        (blockedArgument === null || blockedStatement.distance < blockedArgument.distance)
+    ) {
+        const bounds = blockedStatement.parent.model.getConnectorCoords()[blockedStatement.socket];
+        return {
+            target: {
+                draggedTowerId,
+                targetTowerId: blockedStatement.hostTowerId,
+                targetBrickId: blockedStatement.parent.model.id,
+                type: 'statement',
+                distance: blockedStatement.distance,
+                centroid: socketCentroid(blockedStatement.parent, bounds),
+            },
+            isValid: false,
+            snapPosition: null,
+        };
+    }
+
+    if (blockedArgument !== null) {
+        const bounds =
+            blockedArgument.parent.model.getConnectorCoords().inputs[blockedArgument.slotIndex];
+        return {
+            target: {
+                draggedTowerId,
+                targetTowerId: blockedArgument.hostTowerId,
+                targetBrickId: blockedArgument.parent.model.id,
+                type: 'argument',
+                distance: blockedArgument.distance,
+                centroid: socketCentroid(blockedArgument.parent, bounds),
+            },
+            isValid: false,
+            snapPosition: null,
         };
     }
 

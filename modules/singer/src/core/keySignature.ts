@@ -926,7 +926,7 @@ export default class KeySignature implements IKeySignature {
                 const [targetNote, delta] = stripAccidental(targetList[i]);
                 // Add back in the appropriate accidental.
                 return [targetNote + ['bb', 'b', '', '#', 'x'][delta + distance + 2]];
-            } catch (err) {
+            } catch {
                 throw new ItemNotFoundDefaultError<[string]>(
                     'Cannot find closest note to ' + letterName,
                     [noteName],
@@ -1215,7 +1215,7 @@ export default class KeySignature implements IKeySignature {
                         [i, deltaOctave] = this._mapToSemitoneRange(i + delta, deltaOctave);
                         return [this._noteNames[i], deltaOctave];
                     }
-                } catch (err) {
+                } catch {
                     throw new ItemNotFoundDefaultError<[string, number]>(
                         `Cannot find ${startingPitch} in note names.`,
                         [startingPitch, 0],
@@ -1398,7 +1398,7 @@ export default class KeySignature implements IKeySignature {
         let res: [string, number, number];
         try {
             res = this.closestNote(genericPitch);
-        } catch (err) {
+        } catch {
             return [startingPitch, 0];
         }
         // First, we need to find the closest note to our starting pitch.

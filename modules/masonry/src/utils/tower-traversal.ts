@@ -151,7 +151,8 @@ export function findNode(root: TowerNode, brickId: string): TowerNode | null {
  */
 export function findTail(node: TowerStatementNode): TowerStatementNode {
     let tail = node;
-    while (tail.next !== null && tail.next.kind === 'statement') tail = tail.next as TowerStatementNode;
+    while (tail.next !== null && tail.next.kind === 'statement')
+        tail = tail.next as TowerStatementNode;
     return tail;
 }
 

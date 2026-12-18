@@ -98,16 +98,12 @@ export class BruteForceCollisionSpace extends CollisionSpace {
     }
 
     public updateObjects(objects: CollisionObject[]): void {
-        const positionById = new Map(
-            objects.map((object) => [object.id, object]),
-        );
+        const positionById = new Map(objects.map((object) => [object.id, object]));
 
         this._objects = this._objects.map((object) => {
             const position = positionById.get(object.id);
 
-            return position === undefined
-                ? object
-                : { ...object, x: position.x, y: position.y };
+            return position === undefined ? object : { ...object, x: position.x, y: position.y };
         });
     }
 
@@ -165,7 +161,6 @@ function toCollisionObject(item: QuadtreeItem): CollisionObject {
     };
 }
 
-
 /** Collision space that partitions objects into a quadtree to narrow down collision checks. */
 export class QuadtreeCollisionSpace extends CollisionSpace {
     private _tree: Quadtree<QuadtreeItem>;
@@ -220,16 +215,12 @@ export class QuadtreeCollisionSpace extends CollisionSpace {
             .colliding(
                 probe,
                 (a, b) =>
-                    a.id !== b.id &&
-                    this._collides(
-                        toCollisionObject(a),
-                        toCollisionObject(b),
-                    ),
+                    a.id !== b.id && this._collides(toCollisionObject(a), toCollisionObject(b)),
             )
             .map((item) => item.id);
     }
 
-        public override reset(): void {
+    public override reset(): void {
         super.reset();
         this._tree.clear();
         this._itemsById.clear();

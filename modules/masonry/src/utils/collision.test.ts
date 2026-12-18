@@ -59,22 +59,22 @@ describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
         );
 
         expect(
-            space.checkCollision({
-                id: 999,
-                x: 40,
-                y: 40,
-                w: 100,
-                h: 100,
-            }).sort((a, b) => a - b),
+            space
+                .checkCollision({
+                    id: 999,
+                    x: 40,
+                    y: 40,
+                    w: 100,
+                    h: 100,
+                })
+                .sort((a, b) => a - b),
         ).toEqual([1, 2, 3, 4, 5]);
     });
     it('detects collisions using object centres with different sizes', () => {
         const space = new SpaceClass(400, 400);
         space.setOptions({ shape: 'square', threshold: 0 });
 
-        space.createObjects([
-            { id: 1, x: 50, y: 50, w: 20, h: 20 },
-        ]);
+        space.createObjects([{ id: 1, x: 50, y: 50, w: 20, h: 20 }]);
 
         expect(
             space.checkCollision({

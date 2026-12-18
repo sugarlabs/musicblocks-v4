@@ -41,7 +41,6 @@ describe('Key Signature', () => {
         const ksUnicodeFlat = new KeySignature('major', 'b♭');
         expect(ksUnicodeFlat.key).toBe('bb');
         expect(ksUnicodeFlat.scale).toEqual(['bb', 'c', 'd', 'eb', 'f', 'g', 'a']);
-    
     });
 
     test('alt pentatonic mode', () => {

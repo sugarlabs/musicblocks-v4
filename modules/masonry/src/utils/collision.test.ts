@@ -38,7 +38,54 @@ describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
 
         expect(space.checkCollision({ id: 999, x: -200, y: -200, w: 20, h: 20 })).toEqual([1]);
     });
+    it('detects objects whose bounds cross the origin', () => {
+        const space = new SpaceClass(100, 100);
+        space.setOptions({ shape: 'square', threshold: 0 });
+        space.createObjects([{ id: 1, x: 0, y: 0, w: 20, h: 20 }]);
+        expect(space.checkCollision({ id: 999, x: 0, y: 0, w: 20, h: 20 })).toEqual([1]);
+    });
+    it('detects overlapping objects whose bounds cross the origin', () => {
+        const space = new SpaceClass(4000, 4000);
+        space.setOptions({ shape: 'square', threshold: 0 });
 
+        space.createObjects(
+            Array.from({ length: 5 }, (_, index) => ({
+                id: index + 1,
+                x: -1,
+                y: -1,
+                w: 4,
+                h: 4,
+            })),
+        );
+
+        expect(
+            space.checkCollision({
+                id: 999,
+                x: 40,
+                y: 40,
+                w: 100,
+                h: 100,
+            }).sort((a, b) => a - b),
+        ).toEqual([1, 2, 3, 4, 5]);
+    });
+    it('detects collisions using object centres with different sizes', () => {
+        const space = new SpaceClass(400, 400);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects([
+            { id: 1, x: 50, y: 50, w: 20, h: 20 },
+        ]);
+
+        expect(
+            space.checkCollision({
+                id: 999,
+                x: 90,
+                y: 90,
+                w: 100,
+                h: 100,
+            }),
+        ).toEqual([1]);
+    });
     it('keeps objects placed within the valid margin', () => {
         const space = new SpaceClass(100, 100);
         space.setOptions({ shape: 'square', threshold: 0 });

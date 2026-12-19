@@ -107,6 +107,15 @@ describe('Key Signature', () => {
         expect(cMinor.scalarTransform('b', 1)).toEqual(['db', 1]);
         expect(cMinor.scalarTransform('b', -7)).toEqual(['b', -1]);
 
+        // A generic name with an accidental is the same pitch as its letter name.
+        for (const steps of [-8, -1, 1, 2, 8]) {
+            const cMajor = new KeySignature('major', 'c');
+            const [letterPitch, letterOctave] = cMajor.scalarTransform('c#', steps);
+            const [genericPitch, genericOctave] = cMajor.scalarTransform('n0#', steps);
+            expect(cMajor.convertToGenericNoteName(letterPitch)).toBe(genericPitch);
+            expect(genericOctave).toBe(letterOctave);
+        }
+
         const chromatic = ['c', 'c#', 'd', 'eb', 'e', 'f', 'f#', 'g', 'ab', 'a', 'bb', 'b'];
         for (const key of ['c', 'd', 'eb', 'f#', 'a', 'bb']) {
             for (const mode of ['major', 'minor', 'dorian', 'harmonic minor']) {

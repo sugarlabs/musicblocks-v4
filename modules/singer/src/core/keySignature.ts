@@ -1449,9 +1449,11 @@ export default class KeySignature implements IKeySignature {
         // account for its distance from the closestNote.
         // The steps were counted from the closest note, which can sit across the
         // octave line from the starting pitch (B snaps up to C); carry that octave.
-        deltaOctave += Math.floor(
-            (this._noteNames.indexOf(genericPitch) + distance) / this._noteNames.length,
-        );
+        // A generic name can keep its accidental (n0#), so read its position as closestNote
+        // does, without wrapping it into the octave.
+        const [strippedPitch, accidental] = stripAccidental(genericPitch);
+        const pitchIndex = this._noteNames.indexOf(strippedPitch) + accidental;
+        deltaOctave += Math.floor((pitchIndex + distance) / this._noteNames.length);
         let i = this._noteNames.indexOf(genericNewNote) - distance;
         if (i > this._noteNames.length - 1) {
             deltaOctave += 1;

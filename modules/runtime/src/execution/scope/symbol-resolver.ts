@@ -211,7 +211,10 @@ export class SymbolResolver<T extends object> implements ISymbolResolver<T> {
             // Get the parent object from memory
             const parentValue = this.resolveValue(objectName);
             if (parentValue && typeof parentValue === 'object' && parentValue !== null) {
-                // Access the property from the object
+                // Only expose own properties, not inherited Object.prototype keys
+                if (!Object.prototype.hasOwnProperty.call(parentValue, propertyName)) {
+                    return undefined;
+                }
                 return (parentValue as Record<string, unknown>)[propertyName] as T[K];
             }
         }

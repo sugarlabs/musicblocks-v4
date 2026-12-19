@@ -213,6 +213,14 @@ export default class Temperament implements ITemperament {
         'perfect 8',
     ];
 
+    /** Mapping of Music Blocks v3 equal temperament names to step counts per octave. */
+    private static readonly EQUAL_DIVISIONS: { [key: string]: number } = {
+        equal5: 5,
+        equal7: 7,
+        equal17: 17,
+        equal19: 19,
+        equal31: 31,
+    };
     /**
      * The interval above C for each pitch name, and its distance from C in 12-tone semitones.
      * Cb sits below C, so its diminished 8 is counted from the C an octave lower.
@@ -274,6 +282,9 @@ export default class Temperament implements ITemperament {
      * A temperament will be generated but it can subsequently be overriden.
      *
      * @param name - The name of a temperament, e.g., "equal", "just intonation". etc.
+     *
+     * @throws {InvalidArgumentError}
+     * Thrown if the temperament name is not recognized.
      */
     constructor(name = 'equal') {
         this._name = name;
@@ -556,31 +567,43 @@ export default class Temperament implements ITemperament {
      * - The resultant number of notes per octave is stored in `this._octaveLength`.
      *
      * @param name - The name of one of the predefined temperaments.
+     * @throws {InvalidArgumentError}
+     * Thrown if the temperament name is not recognized.
      */
     public generate(name: string): void {
-        this._name = name.toLowerCase();
+        const normalizedName = name.toLowerCase();
+
+        if (Object.prototype.hasOwnProperty.call(Temperament.EQUAL_DIVISIONS, normalizedName)) {
+            this._ratios = {};
+            this._intervals = [];
+            this.generateEqualTemperament(Temperament.EQUAL_DIVISIONS[normalizedName]);
+            return;
+        }
 
         let ratios: { [key: string]: number }, intervals: string[];
-        if (this._name == 'third comma meantone') {
+        if (normalizedName === 'third comma meantone' || normalizedName === '1/3 comma meantone') {
             intervals = [...Temperament.THIRD_COMMA_MEANTONE_INTERVALS];
             ratios = Temperament.THIRD_COMMA_MEANTONE_RATIOS;
-        } else if (this._name == 'quarter comma meantone') {
+        } else if (
+            normalizedName === 'quarter comma meantone' ||
+            normalizedName === '1/4 comma meantone'
+        ) {
             intervals = [...Temperament.QUARTER_COMMA_MEANTONE_INTERVALS];
             ratios = Temperament.QUARTER_COMMA_MEANTONE_RATIOS;
         } else {
             intervals = [...Temperament.DEFAULT_INTERVALS];
-            if (this._name == 'equal') {
+            if (normalizedName === 'equal') {
                 ratios = Temperament.TWELVE_TONE_EQUAL_RATIOS;
-            } else if (this._name == 'just intonation') {
+            } else if (normalizedName === 'just intonation') {
                 ratios = Temperament.JUST_INTONATION_RATIOS;
-            } else if (this._name == 'pythagorean') {
+            } else if (normalizedName === 'pythagorean') {
                 ratios = Temperament.PYTHAGOREAN_RATIOS;
             } else {
-                // Defaulting to 12-tone equal temperament.
-                console.debug(`Unknown temperament ${name}; using equal temperament`);
-                ratios = Temperament.TWELVE_TONE_EQUAL_RATIOS;
+                throw new InvalidArgumentError(`Unknown temperament '${name}'.`);
             }
         }
+
+        this._name = normalizedName;
 
         this._ratios = ratios;
         this._intervals = intervals;
@@ -614,6 +637,8 @@ export default class Temperament implements ITemperament {
             nsteps = 1;
         }
         this._name = `equal_${nsteps}`; // By convention, start the name with 'equal'.
+        this._ratios = {};
+        this._intervals = [];
         this._octaveLength = nsteps;
         // The interval table of the previous temperament no longer describes this layout.
         this._intervals = [];
@@ -651,6 +676,8 @@ export default class Temperament implements ITemperament {
         name = 'custom',
     ): void {
         this._name = name;
+        this._ratios = {};
+        this._intervals = [];
         this._octaveLength = intervals.length;
         // The interval table of the previous temperament no longer describes this layout.
         this._intervals = [];

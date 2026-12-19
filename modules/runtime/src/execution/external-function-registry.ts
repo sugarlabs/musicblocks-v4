@@ -229,7 +229,14 @@ export class SingerFunctionRegistry implements IExternalFunctionRegistry {
         if (typeof sample === 'number') {
             record[field] = Number(value);
         } else if (typeof sample === 'boolean') {
-            record[field] = Boolean(value);
+            const normalized = typeof value === 'string' ? value.trim().toLowerCase() : value;
+            if (normalized === 'true' || normalized === '1') {
+                record[field] = true;
+            } else if (normalized === 'false' || normalized === '0') {
+                record[field] = false;
+            } else {
+                record[field] = Boolean(value);
+            }
         } else {
             record[field] = String(value);
         }

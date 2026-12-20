@@ -219,14 +219,6 @@ export default function WorkspaceCanvas(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging]);
 
-  /**
-   * Initiate global drag listeners (alternative to useEffect)
-   */
-  const startGlobalDrag = () => {
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
-  };
-
   useEffect(() => {
     if (towers.length === 0) {
       // Root compound brick with 2 argument slots
@@ -276,7 +268,7 @@ export default function WorkspaceCanvas(): JSX.Element {
 
       setTowers([tower]);
     }
-  }, []);
+  }, [setTowers, towers.length]);
 
   return (
     <div

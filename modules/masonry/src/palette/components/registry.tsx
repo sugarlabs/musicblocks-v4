@@ -17,7 +17,7 @@ function makeArgs(config: BrickConfig) {
   return config.argCount > 0 ? Array(config.argCount).fill({ w: 20, h: 20 }) : [];
 }
 
-function wrap<P extends object>(View: React.ComponentType<P>): React.FC<BrickConfig> {
+function wrap<P extends object>(_View: React.ComponentType<P>): React.FC<BrickConfig> {
   return function WrappedBrickView(cfg: BrickConfig) {
     const [content, setContent] = React.useState<React.ReactNode>(null);
 

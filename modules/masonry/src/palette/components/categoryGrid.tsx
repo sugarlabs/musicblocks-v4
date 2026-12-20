@@ -39,8 +39,6 @@ const CategoryGrid: React.FC<Props> = ({ onSelect, selected, mode }) => {
       const selectedEl = selectedRef.current;
       const containerRect = container.getBoundingClientRect();
       const selectedRect = selectedEl.getBoundingClientRect();
-      const containerCenter = containerRect.top + containerRect.height / 2;
-      const selectedCenter = selectedRect.top + selectedRect.height / 2;
 
       if (selectedRect.top < containerRect.top || selectedRect.bottom > containerRect.bottom) {
         container.scrollTo({

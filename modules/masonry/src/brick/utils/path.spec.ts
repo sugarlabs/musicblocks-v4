@@ -51,11 +51,6 @@ function calculatePathBoundingBox(pathString: string): { w: number; h: number; d
         } else if (command === 'a') {
             // Arc command (relative): a rx ry x-axis-rotation large-arc-flag sweep-flag dx dy
             if (i + 7 < tokens.length) {
-                const rx = parseFloat(tokens[i + 1]);
-                const ry = parseFloat(tokens[i + 2]);
-                const xAxisRotation = parseFloat(tokens[i + 3]);
-                const largeArcFlag = parseFloat(tokens[i + 4]);
-                const sweepFlag = parseFloat(tokens[i + 5]);
                 const dx = parseFloat(tokens[i + 6]);
                 const dy = parseFloat(tokens[i + 7]);
 
@@ -313,7 +308,7 @@ describe('Masonry: Brick > Path Generation', () => {
             }
 
             // Check right connection points
-            connectionPoints.right.forEach((pt, index) => {
+            connectionPoints.right.forEach((pt) => {
                 expect(pt.x).toBeGreaterThanOrEqual(0);
                 expect(pt.x).toBeLessThanOrEqual(boundingBox.w);
                 expect(pt.y).toBeGreaterThanOrEqual(0);
@@ -334,7 +329,7 @@ describe('Masonry: Brick > Path Generation', () => {
 
             // Check argument origins - allow small tolerance for positioning
             if (connectionPoints.args) {
-                connectionPoints.args.forEach((arg, index) => {
+                connectionPoints.args.forEach((arg) => {
                     expect(typeof arg.x).toBe('number');
                     expect(typeof arg.y).toBe('number');
                     expect(arg.x).toBeGreaterThanOrEqual(0);

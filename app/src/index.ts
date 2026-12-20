@@ -153,7 +153,7 @@ async function init(config?: IAppConfig) {
                         ]) => assets,
                     )
                     .reduce((a, b) => [...new Set([...a, ...b])]);
-            } catch (e) {
+            } catch {
                 return [];
             }
         })();
@@ -270,10 +270,10 @@ async function init(config?: IAppConfig) {
         // Generate serialized list of component identifiers
         componentsOrdered = serializeComponentDependencies(
             componentDefinitionEntries
-                .map<[TComponentId, TComponentId[]]>(([id, { dependencies }]) => [
-                    id,
-                    [...new Set([...dependencies.optional, ...dependencies.required])],
-                ])
+                .map<[TComponentId, TComponentId[]]>(([id, { dependencies }]) => {
+                    const merged = [...dependencies.optional, ...dependencies.required];
+                    return [id, [...new Set(merged)]];
+                })
                 .map(([id, dependencies]) => ({ id, dependencies })),
         );
 

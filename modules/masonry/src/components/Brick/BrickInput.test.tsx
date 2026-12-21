@@ -179,15 +179,15 @@ describe('BrickViewInput widget editing', () => {
     input.focus();
     input.setSelectionRange(2, 2);
 
-    fireEvent.change(input, { target: { value: 'Hello', selectionStart: 5, selectionEnd: 5 } });
+    fireEvent.change(input, { target: { value: 'Hello', selectionStart: 2, selectionEnd: 2 } });
     // The wider text makes the brick grow, which the outline's ResizeObserver picks up.
     width = 80;
     act(() => resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver)));
 
     expect(screen.getByDisplayValue('Hello')).toBe(input);
     expect(document.activeElement).toBe(input);
-    expect(input.selectionStart).toBe(5);
-    expect(input.selectionEnd).toBe(5);
+    expect(input.selectionStart).toBe(2);
+    expect(input.selectionEnd).toBe(2);
   });
 
   it('shows the new value when given a different widget', async () => {

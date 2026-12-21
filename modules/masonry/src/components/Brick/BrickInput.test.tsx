@@ -7,7 +7,7 @@
 // sets *declaratively* — the widget's color, font size, and value rendering. The outline
 // path generation is geometry and is covered by path2 specs, which need no DOM.
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { WidgetInput } from '@/@types/brick.types';
@@ -17,10 +17,17 @@ import { SCALE_LEVEL_CONFIG } from '@/utils/constants';
 
 import { BrickViewInput } from './BrickInput';
 
+// Callbacks of every live ResizeObserver, so a test can fire them as the browser would after a
+// layout change. jsdom has no layout, so nothing fires them on its own.
+const resizeCallbacks: ResizeObserverCallback[] = [];
+
 beforeAll(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      constructor(callback: ResizeObserverCallback) {
+        resizeCallbacks.push(callback);
+      }
       observe() {}
       unobserve() {}
       disconnect() {}
@@ -28,7 +35,11 @@ beforeAll(() => {
   );
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resizeCallbacks.length = 0;
+  vi.restoreAllMocks();
+});
 
 const colorsDefault = {
   background: '#4f46e5',
@@ -138,5 +149,58 @@ describe('BrickViewInput widget types', () => {
     const trigger = await screen.findByRole('combobox');
     expect(trigger).toBeDefined();
     expect(screen.getByText('Option B')).toBeDefined();
+  });
+});
+
+describe('BrickViewInput widget editing', () => {
+  /** Makes every element measure `width` wide, standing in for the layout jsdom lacks. */
+  function measureAs(getWidth: () => number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      const width = getWidth();
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 20,
+        width,
+        height: 20,
+      } as DOMRect;
+    });
+  }
+
+  it('keeps the same focused textbox while typing widens the brick', async () => {
+    let width = 40;
+    measureAs(() => width);
+    renderValueBrickInput({ type: 'textbox', value: 'Hi' });
+
+    const input = (await screen.findByDisplayValue('Hi')) as HTMLInputElement;
+    input.focus();
+
+    fireEvent.change(input, { target: { value: 'Hello' } });
+    // The wider text makes the brick grow, which the outline's ResizeObserver picks up.
+    width = 80;
+    act(() => resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver)));
+
+    expect(screen.getByDisplayValue('Hello')).toBe(input);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('shows the new value when given a different widget', async () => {
+    const { rerender } = renderValueBrickInput({ type: 'textbox', value: 'Before' });
+    await screen.findByDisplayValue('Before');
+
+    // Undo and import hand the brick a new model and widget, which the input must pick up.
+    const model = new ValueBrickModel({
+      colorsDefault,
+      tooltipText: '',
+      widget: { type: 'textbox', value: 'After' },
+    });
+    rerender(
+      <BrickViewInput kind="value" model={model as ValueBrickModel & { widget: WidgetInput }} />,
+    );
+
+    expect(await screen.findByDisplayValue('After')).toBeDefined();
   });
 });

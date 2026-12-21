@@ -173,8 +173,10 @@ describe('BrickViewInput widget editing', () => {
   it('keeps the same focused textbox while typing widens the brick', async () => {
     let width = 40;
     measureAs(() => width);
-    renderValueBrickInput({ type: 'textbox', value: 'Hi' });
+    const { container } = renderValueBrickInput({ type: 'textbox', value: 'Hi' });
 
+    const svg = container.querySelector('svg')!;
+    const initialSvgWidth = Number(svg.getAttribute('width'));
     const input = (await screen.findByDisplayValue('Hi')) as HTMLInputElement;
     input.focus();
     input.setSelectionRange(2, 2);
@@ -182,8 +184,10 @@ describe('BrickViewInput widget editing', () => {
     fireEvent.change(input, { target: { value: 'Hello', selectionStart: 2, selectionEnd: 2 } });
     // The wider text makes the brick grow, which the outline's ResizeObserver picks up.
     width = 80;
+    expect(resizeCallbacks.length).toBeGreaterThan(0);
     act(() => resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver)));
 
+    expect(Number(svg.getAttribute('width'))).toBeGreaterThan(initialSvgWidth);
     expect(screen.getByDisplayValue('Hello')).toBe(input);
     expect(document.activeElement).toBe(input);
     expect(input.selectionStart).toBe(2);

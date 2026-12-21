@@ -177,14 +177,17 @@ describe('BrickViewInput widget editing', () => {
 
     const input = (await screen.findByDisplayValue('Hi')) as HTMLInputElement;
     input.focus();
+    input.setSelectionRange(2, 2);
 
-    fireEvent.change(input, { target: { value: 'Hello' } });
+    fireEvent.change(input, { target: { value: 'Hello', selectionStart: 5, selectionEnd: 5 } });
     // The wider text makes the brick grow, which the outline's ResizeObserver picks up.
     width = 80;
     act(() => resizeCallbacks.forEach((callback) => callback([], {} as ResizeObserver)));
 
     expect(screen.getByDisplayValue('Hello')).toBe(input);
     expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(5);
+    expect(input.selectionEnd).toBe(5);
   });
 
   it('shows the new value when given a different widget', async () => {
@@ -202,5 +205,22 @@ describe('BrickViewInput widget editing', () => {
     );
 
     expect(await screen.findByDisplayValue('After')).toBeDefined();
+  });
+
+  it('remounts the input when given a new widget object with the same value', async () => {
+    const { rerender } = renderValueBrickInput({ type: 'textbox', value: 'Same' });
+    const firstInput = (await screen.findByDisplayValue('Same')) as HTMLInputElement;
+
+    const model = new ValueBrickModel({
+      colorsDefault,
+      tooltipText: '',
+      widget: { type: 'textbox', value: 'Same' },
+    });
+    rerender(
+      <BrickViewInput kind="value" model={model as ValueBrickModel & { widget: WidgetInput }} />,
+    );
+
+    const secondInput = (await screen.findByDisplayValue('Same')) as HTMLInputElement;
+    expect(secondInput).not.toBe(firstInput);
   });
 });

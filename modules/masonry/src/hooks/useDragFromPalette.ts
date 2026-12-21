@@ -12,6 +12,7 @@ import { useWorkspaceScaleStore } from '@/stores/scale';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { createBrickModel, wrapAsRootNode } from '@/utils/brick-model-factory';
+import { makeTowerId } from '@/utils/ids';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { resolveCandidateConnection } from '@/utils/snap-preview-calculator';
 import { tryConnect } from '@/hooks/useBrickMove';
@@ -234,7 +235,7 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     // against the canvas edge itself, before the pan is taken out.
                     if (event.clientX - drag.grabOffset.x < canvasRect.left) return;
 
-                    const newTowerId = crypto.randomUUID();
+                    const newTowerId = makeTowerId();
                     createTower({
                         id: newTowerId,
                         root: wrapAsRootNode(model),

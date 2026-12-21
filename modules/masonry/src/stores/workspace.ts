@@ -9,6 +9,7 @@ import type {
 } from '@/@types/workspace.types';
 import type { TowerNode, TowerStatementNode } from '@/@types/tower.types';
 import { QuadtreeCollisionSpace } from '@/utils/collision';
+import { makeTowerId } from '@/utils/ids';
 import { extractArgumentConnectors } from '@/utils/argument-collision';
 import { extractStatementConnectors } from '@/utils/statement-collision';
 import {
@@ -30,11 +31,6 @@ export const EXTRACTED_TOWER_MARGIN_X = 40;
 
 /** Default horizontal offset for placing extracted tower beside its old one. */
 export const EXTRACTED_TOWER_OFFSET_X = 60;
-
-/** Generates a fresh unique tower identifier. */
-function makeTowerId(): string {
-    return `tower-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-}
 
 type StatementConnection = {
     parent: TowerStatementNode;

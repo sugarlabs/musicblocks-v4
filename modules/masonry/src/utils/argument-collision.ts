@@ -2,9 +2,8 @@ import type { TowerNode } from '@/@types/tower.types';
 import type { ArgumentConnectorMeta } from '@/@types/workspace.types';
 
 import type { CollisionObject } from './collision';
+import { makeCollisionId } from './ids';
 import { listVisibleNodes } from './tower-traversal';
-
-let nextCollisionId = 1;
 
 /**
  * Extracts argument connection points from every visible brick in a tower — fitting `input`
@@ -38,7 +37,7 @@ export function extractArgumentConnectors(
         if (node.kind === 'expression' || node.kind === 'statement') {
             coords.inputs.forEach((bounds, slotIndex) => {
                 if (!bounds) return;
-                const id = nextCollisionId++;
+                const id = makeCollisionId();
                 results.push({
                     object: {
                         id,
@@ -54,7 +53,7 @@ export function extractArgumentConnectors(
 
         // Output tab (left edge)
         if ((node.kind === 'value' || node.kind === 'expression') && coords.output) {
-            const id = nextCollisionId++;
+            const id = makeCollisionId();
             const { output } = coords;
             results.push({
                 object: { id, x: absX + output.x, y: absY + output.y, w: output.w, h: output.h },

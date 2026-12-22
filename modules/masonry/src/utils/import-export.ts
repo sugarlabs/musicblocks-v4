@@ -10,6 +10,7 @@ import type { TowerNode } from '@/@types/tower.types';
 import type { TowerState } from '@/@types/workspace.types';
 
 import { createBrickModel, modelConfigOf, wrapAsRootNode } from '@/utils/brick-model-factory';
+import { makeTowerId } from '@/utils/ids';
 import { listNodes } from '@/utils/tower-traversal';
 
 /** Schema version stamped on every payload `exportWorkspace` produces. */
@@ -468,12 +469,7 @@ export function resolveIds(project: ExportedProject, strategy: ImportIdStrategy)
         nodes: new Map(
             Object.keys(project.nodes).map((id) => [id, keep ? id : crypto.randomUUID()]),
         ),
-        towers: new Map(
-            project.towers.map((tower) => [
-                tower.id,
-                keep ? tower.id : `tower-${crypto.randomUUID()}`,
-            ]),
-        ),
+        towers: new Map(project.towers.map((tower) => [tower.id, keep ? tower.id : makeTowerId()])),
     };
 }
 

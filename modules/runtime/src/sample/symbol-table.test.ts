@@ -8,7 +8,13 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SymbolTable } from '../execution/scope/symbol-table';
-import { SymbolType, DataType, ExecutionContext, AccessControlError } from '../@types/symbol-types';
+import {
+    SymbolType,
+    DataType,
+    ExecutionContext,
+    AccessControlError,
+    EnumValidationError,
+} from '../@types/symbol-types';
 
 describe('Enhanced Symbol Table - Basic Features', () => {
     let symbolTable: SymbolTable;
@@ -107,6 +113,38 @@ describe('Enhanced Symbol Table - Basic Features', () => {
 
             const values = symbolTable.getEnumPossibleValues('instrument');
             expect(values).toEqual(['piano', 'guitar', 'violin']);
+        });
+
+        it('should reject an empty string currentValue not in possibleValues', () => {
+            const enumMetadata = {
+                enumMetadata: {
+                    possibleValues: ['major', 'minor'],
+                    enumType: 'mode',
+                    currentValue: '',
+                },
+            };
+
+            expect(() => {
+                symbolTable.declare('mode', SymbolType.USER_VARIABLE, DataType.ENUM, {
+                    metadata: enumMetadata,
+                });
+            }).toThrow(EnumValidationError);
+        });
+
+        it('should accept an empty string currentValue in possibleValues', () => {
+            const enumMetadata = {
+                enumMetadata: {
+                    possibleValues: ['', 'major', 'minor'],
+                    enumType: 'mode',
+                    currentValue: '',
+                },
+            };
+
+            expect(() => {
+                symbolTable.declare('mode', SymbolType.USER_VARIABLE, DataType.ENUM, {
+                    metadata: enumMetadata,
+                });
+            }).not.toThrow();
         });
     });
 

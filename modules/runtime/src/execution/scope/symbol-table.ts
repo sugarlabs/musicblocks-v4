@@ -358,7 +358,7 @@ export class SymbolTable implements ISymbolTable<object> {
         }
 
         if (
-            enumMetadata.currentValue &&
+            enumMetadata.currentValue !== undefined &&
             !enumMetadata.possibleValues.includes(enumMetadata.currentValue)
         ) {
             throw new EnumValidationError(

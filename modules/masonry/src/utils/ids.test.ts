@@ -15,6 +15,40 @@ describe('Masonry identifiers', () => {
         expect(new Set(ids).size).toBe(ids.length);
     });
 
+    it.each(['detach', 'extract'])(
+        'preserves links when ID generation fails during %s',
+        (action) => {
+            const store = useWorkspaceStore.getState();
+            const root = makeEmptyStatement('root', 0);
+            const child = makeEmptyStatement('child', 0, true);
+            const nested = makeEmptyStatement('nested', 0);
+            root.next = child;
+            child.prev = root;
+            child.nestedNext = nested;
+            nested.prev = child;
+            const position = { x: 0, y: 0 };
+            store.createTower({ id: 'source', root, position });
+
+            const uuid = vi.spyOn(crypto, 'randomUUID').mockImplementation(() => {
+                throw new Error('UUID unavailable');
+            });
+            try {
+                const move = () =>
+                    action === 'detach'
+                        ? store.detachBrickToNewTower('source', 'child', position)
+                        : store.extractBrickToNewTower('child');
+                expect(move).toThrow('UUID unavailable');
+                expect(root.next).toBe(child);
+                expect(child.prev).toBe(root);
+                expect(child.nestedNext).toBe(nested);
+                expect(nested.prev).toBe(child);
+            } finally {
+                uuid.mockRestore();
+                useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+            }
+        },
+    );
+
     it('keeps both detached towers even when time and Math.random repeat', () => {
         const store = useWorkspaceStore.getState();
         const position = { x: 0, y: 0 };

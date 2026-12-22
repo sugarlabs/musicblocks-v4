@@ -474,7 +474,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
                 if (!target) return state;
 
-                // Sever the link from the parent to the target node
+                // Allocate before mutating live links so a failed allocation leaves the tower intact.
+                newTowerId = makeTowerId();
 
                 if (foundPrev) {
                     foundPrev.next = null;
@@ -491,7 +492,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                     target.parent = null;
                 }
 
-                newTowerId = makeTowerId();
                 const newTower: TowerState = {
                     id: newTowerId,
                     position,
@@ -593,6 +593,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                 const tower = state.towers[sourceTower.id];
                 if (!tower) return state;
 
+                // Allocate before splicing, but only publish the ID if extraction succeeds.
+                const allocatedId = makeTowerId();
+
                 // An unfolded cavity is promoted into the source gap before the target's outer
                 // next chain. Folded contents stay attached to the extracted brick.
                 const isFolded = Boolean(target.model.isNestingFolded);
@@ -651,7 +654,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
                 // Build new tower beside the original tower using safe placement
                 extractedIds = getExtractedSubtreeNodeIds(target);
-                newTowerId = makeTowerId();
+                newTowerId = allocatedId;
                 const remainingRoot = isRoot ? newSourceRoot : tower.root;
                 const newTowerPosition = calculateExtractedTowerPosition(
                     tower,

@@ -561,13 +561,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                     sourceTower.root,
                     extractedIds,
                 );
-                // Reset positioned flags for the extracted bricks in layout store to prevent stale flashes
-                useBrickLayoutStore
-                    .getState()
-                    .setPositioned(Object.fromEntries(extractedIds.map((id) => [id, false])));
-
                 const id = get().detachBrickToNewTower(sourceTower.id, brickId, newPos);
                 if (id) {
+                    // A failed detach leaves the original tower in place, with no new layout pass.
+                    useBrickLayoutStore
+                        .getState()
+                        .setPositioned(
+                            Object.fromEntries(extractedIds.map((brickId) => [brickId, false])),
+                        );
                     syncTowerConnectors(sourceTower.id);
                     syncTowerConnectors(id);
                 }

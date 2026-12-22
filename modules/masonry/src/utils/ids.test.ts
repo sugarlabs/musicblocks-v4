@@ -1,4 +1,5 @@
-import { makeEmptyStatement } from '@/mocks/tower';
+import { makeEmptyExpression, makeEmptyStatement, makeEmptyValue } from '@/mocks/tower';
+import { useBrickLayoutStore } from '@/stores/brick';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { extractArgumentConnectors } from './argument-collision';
 import { extractStatementConnectors } from './statement-collision';
@@ -48,6 +49,41 @@ describe('Masonry identifiers', () => {
             }
         },
     );
+
+    it.each(['expr', 'value'])('keeps %s visible until extraction succeeds', (id) => {
+        const store = useWorkspaceStore.getState();
+        const root = makeEmptyStatement('root', 1);
+        const expr = makeEmptyExpression('expr', 1);
+        const value = makeEmptyValue('value');
+        root.args[0] = expr;
+        expr.parent = root;
+        expr.args[0] = value;
+        value.parent = expr;
+        store.createTower({ id: 'source', root, position: { x: 0, y: 0 } });
+        const layout = useBrickLayoutStore.getState();
+        layout.setPositioned({ expr: true, value: true });
+
+        const uuid = vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => {
+            throw new Error('UUID unavailable');
+        });
+        try {
+            expect(() => store.extractBrickToNewTower(id)).toThrow('UUID unavailable');
+            expect(useBrickLayoutStore.getState().positioned).toMatchObject({
+                expr: true,
+                value: true,
+            });
+
+            expect(store.extractBrickToNewTower(id)).toBeTruthy();
+            expect(useBrickLayoutStore.getState().positioned).toMatchObject({
+                expr: id !== 'expr',
+                value: false,
+            });
+        } finally {
+            uuid.mockRestore();
+            useBrickLayoutStore.setState(layout, true);
+            useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+        }
+    });
 
     it('keeps both detached towers even when time and Math.random repeat', () => {
         const store = useWorkspaceStore.getState();

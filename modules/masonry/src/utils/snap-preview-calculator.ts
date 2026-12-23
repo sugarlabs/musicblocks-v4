@@ -8,13 +8,12 @@ import { resolveArgumentConnection } from '@/utils/argument-connect';
 import { resolveStatementConnection } from '@/utils/statement-connect';
 import { ActiveTargetMeta } from '@/stores/connection-preview';
 
-import { SCALE_LEVEL_CONFIG } from '@/utils/constants';
+const STROKE_WIDTH_PX = 2; // models/brick.ts keeps the rendered outline stroke at 2 px at every scale.
 
 /**
  * Calculates the exact X/Y workspace coordinate where a dragged brick should snap
  * if it connects to a Statement socket (like 'next' or 'nestedNext').
- * It computes the delta between the dragged brick's connector and the host's connector,
- * accounting for scale and stroke width.
+ * It computes the delta between the pixel-space connectors and accounts for the stroke-width gap.
  */
 export function computeStatementPreview(
     connection: StatementConnection,
@@ -28,17 +27,15 @@ export function computeStatementPreview(
         y: 0,
     };
 
-    const hostScale = SCALE_LEVEL_CONFIG[connection.parent.model.scaleLevel].brickScale;
     const hostBounds = connection.parent.model.getConnectorCoords()[connection.socket];
-    const hx = hostCoords.x + (hostBounds ? hostBounds.x * hostScale : 0);
-    const hy = hostCoords.y + (hostBounds ? hostBounds.y * hostScale : 0);
+    const hx = hostCoords.x + (hostBounds ? hostBounds.x : 0);
+    const hy = hostCoords.y + (hostBounds ? hostBounds.y : 0);
 
-    const draggedScale = SCALE_LEVEL_CONFIG[connection.child.model.scaleLevel].brickScale;
     const draggedBounds = connection.child.model.getConnectorCoords().prev;
-    const dx = draggedBounds ? draggedBounds.x * draggedScale : 0;
-    const dy = draggedBounds ? draggedBounds.y * draggedScale : 0;
+    const dx = draggedBounds ? draggedBounds.x : 0;
+    const dy = draggedBounds ? draggedBounds.y : 0;
 
-    const strokeWidthOffset = 2 * hostScale; // STROKE_WIDTH = 2
+    const strokeWidthOffset = STROKE_WIDTH_PX;
     const snapX = hx - dx;
     // The layout engine makes strokes abut rather than overlap, which introduces a gap
     // equal to the stroke width between the mathematical notch centres.
@@ -67,17 +64,15 @@ export function computeArgumentPreview(
         y: 0,
     };
 
-    const hostScale = SCALE_LEVEL_CONFIG[connection.parent.model.scaleLevel].brickScale;
     const hostBounds = connection.parent.model.getConnectorCoords().inputs[connection.slotIndex];
-    const hx = hostCoords.x + (hostBounds ? hostBounds.x * hostScale : 0);
-    const hy = hostCoords.y + (hostBounds ? hostBounds.y * hostScale : 0);
+    const hx = hostCoords.x + (hostBounds ? hostBounds.x : 0);
+    const hy = hostCoords.y + (hostBounds ? hostBounds.y : 0);
 
-    const draggedScale = SCALE_LEVEL_CONFIG[connection.child.model.scaleLevel].brickScale;
     const draggedBounds = connection.child.model.getConnectorCoords().output;
-    const dx = draggedBounds ? draggedBounds.x * draggedScale : 0;
-    const dy = draggedBounds ? draggedBounds.y * draggedScale : 0;
+    const dx = draggedBounds ? draggedBounds.x : 0;
+    const dy = draggedBounds ? draggedBounds.y : 0;
 
-    const strokeWidthOffset = 2 * hostScale; // STROKE_WIDTH = 2
+    const strokeWidthOffset = STROKE_WIDTH_PX;
     // Abut strokes horizontally
     const snapX = hx - dx + strokeWidthOffset;
     const snapY = hy - dy;
@@ -127,9 +122,8 @@ export function resolveCandidateConnection(
         };
         const bounds = statement.parent.model.getConnectorCoords()[statement.socket];
 
-        const hostScale = SCALE_LEVEL_CONFIG[statement.parent.model.scaleLevel].brickScale;
-        const cx = parentCoords.x + (bounds ? bounds.x * hostScale : 0);
-        const cy = parentCoords.y + (bounds ? bounds.y * hostScale : 0);
+        const cx = parentCoords.x + (bounds ? bounds.x : 0);
+        const cy = parentCoords.y + (bounds ? bounds.y : 0);
 
         return {
             target: {
@@ -152,9 +146,8 @@ export function resolveCandidateConnection(
         };
         const bounds = argument.parent.model.getConnectorCoords().inputs[argument.slotIndex];
 
-        const hostScale = SCALE_LEVEL_CONFIG[argument.parent.model.scaleLevel].brickScale;
-        const cx = parentCoords.x + (bounds ? bounds.x * hostScale : 0);
-        const cy = parentCoords.y + (bounds ? bounds.y * hostScale : 0);
+        const cx = parentCoords.x + (bounds ? bounds.x : 0);
+        const cy = parentCoords.y + (bounds ? bounds.y : 0);
 
         return {
             target: {

@@ -15,6 +15,17 @@
     border-radius: 0.25rem;
     overflow: hidden;
 
+    #artboard-viewport {
+      position: absolute;
+      inset: 0;
+      cursor: grab;
+
+    &.dragging {
+      cursor: grabbing;
+      user-select: none;
+    }
+  }
+
     #artboard-background {
       position: absolute;
       z-index: 1;

@@ -14,17 +14,18 @@
     height: 100%;
     border-radius: 0.25rem;
     overflow: hidden;
-
-    #artboard-viewport {
-      position: absolute;
-      inset: 0;
-      cursor: grab;
+    cursor: grab;
+    touch-action: none;
 
     &.dragging {
       cursor: grabbing;
       user-select: none;
     }
-  }
+
+    #artboard-viewport {
+      position: absolute;
+      inset: 0;
+    }
 
     #artboard-background {
       position: absolute;

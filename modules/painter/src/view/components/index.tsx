@@ -29,6 +29,7 @@ function Painter(): JSX.Element {
   const artboardRef = useRef(null);
   const artboardBackgroundRef = useRef(null);
   const interactorRef = useRef(null);
+  const wrapperRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,43 +41,46 @@ function Painter(): JSX.Element {
 
     setupCartesian(backgroundRef.current!);
 
+    const wrapper = wrapperRef.current!;
     const viewport = viewportRef.current!;
     setupPan(viewport);
 
-    let dragging = false;
+    let activePointerId: number | null = null;
     let lastX = 0;
     let lastY = 0;
 
     const onPointerDown = (event: PointerEvent) => {
-      dragging = true;
+      if (activePointerId !== null) return;
+      activePointerId = event.pointerId;
       lastX = event.clientX;
       lastY = event.clientY;
-      viewport.setPointerCapture(event.pointerId);
-      viewport.classList.add('dragging');
+      wrapper.setPointerCapture(event.pointerId);
+      wrapper.classList.add('dragging');
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (!dragging) return;
+      if (event.pointerId !== activePointerId) return;
       panBy(event.clientX - lastX, event.clientY - lastY);
       lastX = event.clientX;
       lastY = event.clientY;
     };
 
     const onPointerUp = (event: PointerEvent) => {
-      dragging = false;
-      viewport.releasePointerCapture(event.pointerId);
-      viewport.classList.remove('dragging');
+      if (event.pointerId !== activePointerId) return;
+      activePointerId = null;
+      wrapper.releasePointerCapture(event.pointerId);
+      wrapper.classList.remove('dragging');
     };
 
-    viewport.addEventListener('pointerdown', onPointerDown);
-    viewport.addEventListener('pointermove', onPointerMove);
-    viewport.addEventListener('pointerup', onPointerUp);
-    viewport.addEventListener('pointercancel', onPointerUp);
+    wrapper.addEventListener('pointerdown', onPointerDown);
+    wrapper.addEventListener('pointermove', onPointerMove);
+    wrapper.addEventListener('pointerup', onPointerUp);
+    wrapper.addEventListener('pointercancel', onPointerUp);
   }, []);
 
   return (
     <>
-      <section id="artboard-wrapper">
+      <section id="artboard-wrapper" ref={wrapperRef}>
         <div id="artboard-viewport" ref={viewportRef}>
           <div id="artboard-background" ref={backgroundRef}></div>
           <div id="artboard-container">

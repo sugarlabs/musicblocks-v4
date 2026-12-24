@@ -153,10 +153,16 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
     const cancelledRef = useRef(false);
     // The pointer that started the current drag, so a cancel can be matched to it.
     const activePointerIdRef = useRef<number | undefined>(undefined);
+    // Pointers currently down on a palette slot. interact.js drag events carry no pointer id of
+    // their own, so this is where the drag learns which pointer started it.
+    const palettePointersRef = useRef(new Set<number>());
 
     useEffect(() => {
         const root = rootRef.current;
         if (!root) return;
+
+        // The set instance never changes, so the listeners and the cleanup can share it.
+        const palettePointers = palettePointersRef.current;
 
         // Scope the delegated selector to the workspace root so we don't bind slots belonging to
         // other Workspace instances (or anything else in the DOM).
@@ -165,7 +171,13 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                 start(event: DragEvent) {
                     hasMovedRef.current = false;
                     cancelledRef.current = false;
-                    activePointerIdRef.current = event.pointerId;
+                    // interact.js does not put a pointer id on its drag events, so the pointer that
+                    // started this drag is the one whose `pointerdown` landed on a palette slot.
+                    // With more than one such pointer down there is no single answer, so a cancel
+                    // is not matched to one at all.
+                    const palettePointersDown = palettePointers;
+                    activePointerIdRef.current =
+                        palettePointersDown.size === 1 ? [...palettePointersDown][0] : undefined;
                     const slot = event.target as HTMLElement;
                     const ghost = ghostRef.current;
 
@@ -378,13 +390,33 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
             }
             cancelledRef.current = true;
         };
+
+        // Tracks which pointers went down on a palette slot, so `start` can name the one that is
+        // dragging; `markCancelled` and the release both run after these capture listeners.
+        const trackPalettePointerDown = (event: Event) => {
+            const pointerEvent = event as PointerEvent;
+            const target = pointerEvent.target as Element | null;
+            if (!target?.closest?.(PALETTE_DRAG_SOURCE_SELECTOR)) return;
+            palettePointers.add(pointerEvent.pointerId);
+        };
+        const forgetPointer = (event: Event) => {
+            palettePointers.delete((event as PointerEvent).pointerId);
+        };
+
+        window.addEventListener('pointerdown', trackPalettePointerDown, true);
+        window.addEventListener('pointerup', forgetPointer, true);
+        window.addEventListener('pointercancel', forgetPointer, true);
         window.addEventListener('pointercancel', markCancelled, true);
         window.addEventListener('touchcancel', markCancelled, true);
 
         return () => {
             interactable.unset();
+            window.removeEventListener('pointerdown', trackPalettePointerDown, true);
+            window.removeEventListener('pointerup', forgetPointer, true);
+            window.removeEventListener('pointercancel', forgetPointer, true);
             window.removeEventListener('pointercancel', markCancelled, true);
             window.removeEventListener('touchcancel', markCancelled, true);
+            palettePointers.clear();
 
             // `end` never fires if we unmount mid-drag, so clear the in-flight payload and the
             // module-global drag store here too — else a stale drag leaks into the next mount.

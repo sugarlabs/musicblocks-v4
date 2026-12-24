@@ -19,6 +19,7 @@ import {
   clampDropPoint,
   clientToLocalPoint,
   dropBrickSize,
+  PALETTE_DRAG_SOURCE_SELECTOR,
   useDragFromPalette,
 } from './useDragFromPalette';
 
@@ -85,6 +86,8 @@ function mountPaletteDrag(
   const ghost = document.createElement('div');
   const slot = document.createElement('div');
   slot.setAttribute('data-brick-id', NOTE.id);
+  // `BrickSlot` carries the class the delegated drag selector matches.
+  slot.classList.add(PALETTE_DRAG_SOURCE_SELECTOR.slice(1));
 
   // The palette draws the same brick at its own scale, which is the reference the hook compares
   // the ghost against; the slot holds it the way `BrickSlot` does.
@@ -130,18 +133,27 @@ function mountPaletteDrag(
 }
 
 /** Grabs the slot `grabOffset` px in from its top-left and releases at client point `release`. */
-function dragSlotTo(slot: HTMLElement, grabOffset: Point, release: Point, pointerId?: number) {
+function dragSlotTo(slot: HTMLElement, grabOffset: Point, release: Point) {
   const { start, end } = dragListeners();
 
   start({
     target: slot,
-    pointerId,
     clientX0: SLOT_RECT.left + grabOffset.x,
     clientY0: SLOT_RECT.top + grabOffset.y,
   });
   // The palette slot is the drop target too, the way interact.js reports the source element, so
   // the hook can measure the palette brick it compares the ghost against.
   end({ target: slot, clientX: release.x, clientY: release.y });
+}
+
+/**
+ * The browser's own `pointerdown` on the slot. interact.js drag events carry no pointer id, so
+ * this is where the hook learns which pointer is dragging.
+ */
+function pressSlot(slot: HTMLElement, pointerId: number) {
+  const event = new Event('pointerdown', { bubbles: true });
+  Object.defineProperty(event, 'pointerId', { value: pointerId });
+  slot.dispatchEvent(event);
 }
 
 /** Dispatches the browser's own cancellation for `pointerId`, as it arrives before interact's end. */
@@ -495,7 +507,8 @@ describe('useDragFromPalette drop placement', () => {
     const { slot } = mountPaletteDrag();
     const { start, move, end } = dragListeners();
 
-    start({ target: slot, pointerId: 7, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    pressSlot(slot, 7);
+    start({ target: slot, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
     move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
     // A second finger lifts off and the browser cancels that pointer, not the one dragging.
     cancelPointer(9);
@@ -508,7 +521,8 @@ describe('useDragFromPalette drop placement', () => {
     const { slot } = mountPaletteDrag();
     const { start, move, end } = dragListeners();
 
-    start({ target: slot, pointerId: 7, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    pressSlot(slot, 7);
+    start({ target: slot, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
     move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
     cancelPointer(7);
     end({ target: slot, clientX: 500, clientY: 250 });

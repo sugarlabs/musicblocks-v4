@@ -88,6 +88,14 @@ export class LayeredMap<T extends object> implements ILayeredMap<T> {
         frame.keyMap = { ...keyMap };
     }
 
+    public getFrameKeyMap(frameID: string): T {
+        const frame = this._frameMap[frameID];
+        if (!frame) {
+            throw Error(`UndefinedError: Frame with ID "${frameID}" doesn't exist`);
+        }
+        return { ...frame.keyMap };
+    }
+
     public projectFlatMap(frameID: string): T {
         let frame = this._frameMap[frameID];
         if (!frame) {

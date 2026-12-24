@@ -28,6 +28,13 @@ export class ThreadContext<T extends object> implements IThreadContext<T> {
         const cur = this._stack.contextLocalKeyMap;
         this._stack.contextLocalKeyMap = { ...cur, [key]: value };
     }
+    public getLocalAtDepth<K extends keyof T>(key: K, depth: number): T[K] | undefined {
+        return this._stack.getLocalKeyMapAtDepth(depth)[key];
+    }
+    public setLocalAtDepth<K extends keyof T>(key: K, value: T[K], depth: number): void {
+        const frame = this._stack.getLocalKeyMapAtDepth(depth);
+        this._stack.setLocalKeyMapAtDepth(depth, { ...frame, [key]: value });
+    }
     public deleteLocal(key: keyof T): void {
         const cur = this._stack.contextLocalKeyMap;
         if (!((key as string) in cur)) {

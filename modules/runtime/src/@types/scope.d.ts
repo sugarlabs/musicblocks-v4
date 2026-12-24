@@ -2,6 +2,7 @@ export interface ILayeredMap<T extends object> {
     rootID: string;
     addFrame(frameParentID: string): string;
     removeFrame(frameID: string): void;
+    getFrameKeyMap(frameID: string): T;
     updateFrameKeyMap(frameID: string, keyMap: T): void;
     projectFlatMap(frameID: string): T;
 }
@@ -15,6 +16,12 @@ export interface IContextStack<T extends object> {
 
     /** Read/write the current (top) frame’s key-map */
     contextLocalKeyMap: T;
+
+    /** Read only the current local frame's own key-map at the given lexical depth */
+    getLocalKeyMapAtDepth(depth: number): T;
+
+    /** Update only the current local frame's own key-map at the given lexical depth */
+    setLocalKeyMapAtDepth(depth: number, keyMap: T): void;
 
     /** Enter a new local frame */
     pushFrame(): void;
@@ -54,6 +61,8 @@ export interface IThreadContext<T extends object> {
     /** Local frame CRUD */
     getLocal<K extends keyof T>(key: K): T[K] | undefined;
     setLocal<K extends keyof T>(key: K, value: T[K]): void;
+    getLocalAtDepth<K extends keyof T>(key: K, depth: number): T[K] | undefined;
+    setLocalAtDepth<K extends keyof T>(key: K, value: T[K], depth: number): void;
     deleteLocal(key: keyof T): void;
 
     /** Scope push/pop */

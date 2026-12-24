@@ -94,7 +94,20 @@ export class ContextStack<T extends object> implements IContextStack<T> {
     public set contextLocalKeyMap(keyMap: T) {
         this._layeredMap.updateFrameKeyMap(this._frameIDs.at(-1)!, keyMap);
     }
-
+    public getLocalKeyMapAtDepth(depth: number): T {
+        const frameIndex = this._frameIDs.length - 1 - depth;
+        if (!Number.isInteger(depth) || depth < 0 || frameIndex < 1) {
+            throw Error(`InvalidOperationError: Invalid local frame depth "${depth}"`);
+        }
+        return this._layeredMap.getFrameKeyMap(this._frameIDs[frameIndex]);
+    }
+    public setLocalKeyMapAtDepth(depth: number, keyMap: T): void {
+        const frameIndex = this._frameIDs.length - 1 - depth;
+        if (!Number.isInteger(depth) || depth < 0 || frameIndex < 1) {
+            throw Error(`InvalidOperationError: Invalid local frame depth "${depth}"`);
+        }
+        this._layeredMap.updateFrameKeyMap(this._frameIDs[frameIndex], keyMap);
+    }
     public pushFrame(): void {
         const newID = this._layeredMap.addFrame(this._frameIDs.at(-1)!);
         this._frameIDs.push(newID);

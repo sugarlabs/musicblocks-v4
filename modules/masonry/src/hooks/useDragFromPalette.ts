@@ -45,13 +45,20 @@ export function clientToLocalPoint(
 }
 
 /**
+ * How much of an oversized brick stays on the canvas. An oversized brick cannot fit at all, so a
+ * drop past the far edge would otherwise land its corner on that edge and put the whole brick
+ * outside the canvas, leaving a tower nobody can see.
+ */
+const MIN_VISIBLE_STRIP = 40;
+
+/**
  * Pulls a drop back inside the canvas so the dragged brick lands somewhere visible. A release over
  * the palette or past a canvas edge is moved to the nearest edge instead of being thrown away.
  *
  * The brick's whole rect is kept inside the canvas, so a drop at the right or bottom edge does not
- * hang off it. A brick bigger than the canvas cannot fit at all, so for that one only the top-left
- * corner is kept inside, which is the point a drop commits from. `brickSize` is the size of the
- * brick being dropped; with none, only the corner is clamped.
+ * hang off it. A brick bigger than the canvas cannot fit at all, so for that one a strip of it is
+ * kept on the canvas, which is enough to see and grab the tower it creates. `brickSize` is the
+ * size of the brick being dropped; with none, only the corner is clamped.
  *
  * The corner is what a drop commits from, so the clamp works on the corner and then puts the grab
  * offset back to return a client point.
@@ -65,10 +72,17 @@ export function clampDropPoint(
     const width = brickSize?.width ?? 0;
     const height = brickSize?.height ?? 0;
 
-    // A brick that fits keeps its far edge inside; one bigger than the canvas can only keep its
-    // corner inside. An exactly fitting brick still fits, so it is not the oversized fallback.
-    const maxX = width > rect.right - rect.left ? rect.right : rect.right - width;
-    const maxY = height > rect.bottom - rect.top ? rect.bottom : rect.bottom - height;
+    // A brick that fits keeps its far edge inside. One bigger than the canvas cannot, so its
+    // corner stops short of the far edge by a strip, rather than on it. An exactly fitting brick
+    // still fits, so it is not the oversized case.
+    const maxX =
+        width > rect.right - rect.left
+            ? Math.max(rect.left, rect.right - MIN_VISIBLE_STRIP)
+            : rect.right - width;
+    const maxY =
+        height > rect.bottom - rect.top
+            ? Math.max(rect.top, rect.bottom - MIN_VISIBLE_STRIP)
+            : rect.bottom - height;
 
     return {
         x: Math.min(Math.max(client.x - grabOffset.x, rect.left), maxX) + grabOffset.x,
@@ -137,6 +151,8 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
     const hasMovedRef = useRef(false);
     // Set when the browser cancels the gesture; interact.js still reports that as an `end`.
     const cancelledRef = useRef(false);
+    // The pointer that started the current drag, so a cancel can be matched to it.
+    const activePointerIdRef = useRef<number | undefined>(undefined);
 
     useEffect(() => {
         const root = rootRef.current;
@@ -149,6 +165,7 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                 start(event: DragEvent) {
                     hasMovedRef.current = false;
                     cancelledRef.current = false;
+                    activePointerIdRef.current = event.pointerId;
                     const slot = event.target as HTMLElement;
                     const ghost = ghostRef.current;
 
@@ -257,6 +274,7 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     hasMovedRef.current = false;
                     const wasCancelled = cancelledRef.current;
                     cancelledRef.current = false;
+                    activePointerIdRef.current = undefined;
                     const drag = dragRef.current;
                     dragRef.current = null;
 
@@ -344,7 +362,20 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
 
         // A native cancellation (pointercancel/touchcancel) reaches the page before interact's
         // own handler does, so a capture listener on the window can flag it in time for `end`.
-        const markCancelled = () => {
+        const markCancelled = (event: Event) => {
+            // A pointer event names the pointer it cancelled, and only the pointer that started
+            // this drag can cancel it: another finger lifting off while this one drags must not
+            // discard the brick. A `touchcancel` predates pointer events and carries no id, so it
+            // is taken at face value.
+            const activePointerId = activePointerIdRef.current;
+            const cancelledPointerId = (event as PointerEvent).pointerId;
+            if (
+                activePointerId !== undefined &&
+                cancelledPointerId !== undefined &&
+                cancelledPointerId !== activePointerId
+            ) {
+                return;
+            }
             cancelledRef.current = true;
         };
         window.addEventListener('pointercancel', markCancelled, true);

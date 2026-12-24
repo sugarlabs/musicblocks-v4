@@ -130,15 +130,25 @@ function mountPaletteDrag(
 }
 
 /** Grabs the slot `grabOffset` px in from its top-left and releases at client point `release`. */
-function dragSlotTo(slot: HTMLElement, grabOffset: Point, release: Point) {
+function dragSlotTo(slot: HTMLElement, grabOffset: Point, release: Point, pointerId?: number) {
   const { start, end } = dragListeners();
 
   start({
     target: slot,
+    pointerId,
     clientX0: SLOT_RECT.left + grabOffset.x,
     clientY0: SLOT_RECT.top + grabOffset.y,
   });
-  end({ clientX: release.x, clientY: release.y });
+  // The palette slot is the drop target too, the way interact.js reports the source element, so
+  // the hook can measure the palette brick it compares the ghost against.
+  end({ target: slot, clientX: release.x, clientY: release.y });
+}
+
+/** Dispatches the browser's own cancellation for `pointerId`, as it arrives before interact's end. */
+function cancelPointer(pointerId?: number) {
+  const event = new Event('pointercancel');
+  if (pointerId !== undefined) Object.defineProperty(event, 'pointerId', { value: pointerId });
+  window.dispatchEvent(event);
 }
 
 function droppedTowers() {
@@ -244,11 +254,12 @@ describe('clampDropPoint', () => {
     ).toEqual({ x: 800, y: 550 });
   });
 
-  it('keeps only the corner inside when the brick is bigger than the canvas', () => {
-    // 800x700 against a 700x650 canvas: no placement fits, so the corner goes to the edge.
+  it('keeps a strip of an oversized brick on the canvas when it is dropped past the far edge', () => {
+    // 800x700 against a 700x650 canvas: no placement fits, so the corner stops 40px short of the
+    // far edge, which leaves a strip of the brick on the canvas instead of all of it outside.
     expect(
       clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT, { width: 800, height: 700 }),
-    ).toEqual({ x: 1000, y: 700 });
+    ).toEqual({ x: 960, y: 660 });
   });
 
   it('fills the canvas from the corner when the brick fits it exactly', () => {
@@ -383,14 +394,15 @@ describe('useDragFromPalette drop placement', () => {
     expect(droppedTowers()[0].position).toEqual({ x: 500, y: 500 });
   });
 
-  it('keeps only the corner inside when the brick is bigger than the canvas', () => {
+  it('keeps a strip of an oversized brick on the canvas when it is dropped past the far edge', () => {
     const { slot } = mountPaletteDrag({ brickSize: { width: 800, height: 700 } });
 
     dragSlotTo(slot, { x: 0, y: 0 }, { x: 1200, y: 900 });
 
     expect(droppedTowers()).toHaveLength(1);
-    // No placement fits an 800x700 brick in a 700x650 canvas, so the corner stops at the edge.
-    expect(droppedTowers()[0].position).toEqual({ x: 700, y: 650 });
+    // No placement fits an 800x700 brick in a 700x650 canvas, so the corner stops 40px short of
+    // the far edge instead of on it — a strip of the brick stays visible and grabbable.
+    expect(droppedTowers()[0].position).toEqual({ x: 660, y: 610 });
   });
 
   it('scales a ghost still drawn at the palette scale up to the workspace level', () => {
@@ -471,11 +483,36 @@ describe('useDragFromPalette drop placement', () => {
 
     // The browser cancels the gesture (pointercancel/touchcancel) and interact.js reports it as
     // an end at the last coordinates; that must not place a brick or leave the preview up.
-    window.dispatchEvent(new Event('pointercancel'));
+    cancelPointer();
     end({ clientX: 500, clientY: 250 });
 
     expect(droppedTowers()).toHaveLength(0);
     expect(ghost.style.display).toBe('none');
     expect(useConnectionPreviewStore.getState().activeTarget).toBeNull();
+  });
+
+  it('ignores a cancel from a pointer other than the one dragging', () => {
+    const { slot } = mountPaletteDrag();
+    const { start, move, end } = dragListeners();
+
+    start({ target: slot, pointerId: 7, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
+    // A second finger lifts off and the browser cancels that pointer, not the one dragging.
+    cancelPointer(9);
+    end({ target: slot, clientX: 500, clientY: 250 });
+
+    expect(droppedTowers()).toHaveLength(1);
+  });
+
+  it('still discards the drag when the pointer that started it is cancelled', () => {
+    const { slot } = mountPaletteDrag();
+    const { start, move, end } = dragListeners();
+
+    start({ target: slot, pointerId: 7, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
+    cancelPointer(7);
+    end({ target: slot, clientX: 500, clientY: 250 });
+
+    expect(droppedTowers()).toHaveLength(0);
   });
 });

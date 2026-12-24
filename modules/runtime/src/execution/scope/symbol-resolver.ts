@@ -9,6 +9,7 @@ import {
     ISymbolResolver,
     ExecutionContext,
     DataType,
+    SymbolType,
     type SymbolMetadata,
     SymbolNotFoundError,
     MemberAccessError,
@@ -170,14 +171,20 @@ export class SymbolResolver<T extends object> implements ISymbolResolver<T> {
             throw new SymbolNotFoundError(name, this._symbolTable.getExecutionContext());
         }
 
-        const localValue = this._threadContext.getLocal(name as K);
-        if (localValue !== undefined) {
-            return localValue;
+        const symbolType = lookupResult.entry.symbolType;
+
+        if (
+            symbolType === SymbolType.SYSTEM_VARIABLE ||
+            symbolType === SymbolType.SYSTEM_VARIABLE_CONFIGURABLE
+        ) {
+            return this._threadContext.getGlobal(name as K);
         }
 
-        return this._threadContext.getGlobal(name as K);
+        return this._threadContext.getLocalAtDepth(
+            name as K,
+            lookupResult.scopeDepth,
+        );
     }
-
     /**
      * Resolve member value through the memory system
      */
@@ -248,11 +255,18 @@ export class SymbolResolver<T extends object> implements ISymbolResolver<T> {
             }
         }
 
-        // Set value in appropriate scope
-        if (lookupResult.isInCurrentScope) {
-            this._threadContext.setLocal(name as K, value);
-        } else {
+        // Set value in the symbol's actual storage scope.
+        if (
+            entry.symbolType === SymbolType.SYSTEM_VARIABLE ||
+            entry.symbolType === SymbolType.SYSTEM_VARIABLE_CONFIGURABLE
+        ) {
             this._threadContext.setGlobal(name as K, value);
+        } else {
+            this._threadContext.setLocalAtDepth(
+                name as K,
+                value,
+                lookupResult.scopeDepth,
+            );
         }
     }
 

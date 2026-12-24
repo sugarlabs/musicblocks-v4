@@ -10,10 +10,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Point } from '@/@types/common.types';
 import type { PaletteBrickConfig } from '@/@types/palette.types';
 
+import { useConnectionPreviewStore } from '@/stores/connection-preview';
+import { useWorkspaceScaleStore } from '@/stores/scale';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 
-import { clampDropPoint, clientToLocalPoint, useDragFromPalette } from './useDragFromPalette';
+import {
+  clampDropPoint,
+  clientToLocalPoint,
+  dropBrickSize,
+  useDragFromPalette,
+} from './useDragFromPalette';
 
 // -------------------------------------------------------------------------------------------------
 
@@ -65,12 +72,24 @@ function dragListeners() {
 }
 
 /** Mounts the hook over a palette slot and a canvas, the way `Workspace` does. */
-function mountPaletteDrag(options: { brickSize?: { width: number; height: number } | null } = {}) {
+function mountPaletteDrag(
+  options: {
+    /** Brick size at the default level, shared by the ghost and the palette. */
+    brickSize?: { width: number; height: number } | null;
+    /** The ghost's own measurement, for a ghost already drawn at the workspace scale. */
+    ghostSize?: { width: number; height: number };
+  } = {},
+) {
   const root = document.createElement('div');
   const canvas = document.createElement('div');
   const ghost = document.createElement('div');
   const slot = document.createElement('div');
   slot.setAttribute('data-brick-id', NOTE.id);
+
+  // The palette draws the same brick at its own scale, which is the reference the hook compares
+  // the ghost against; the slot holds it the way `BrickSlot` does.
+  const paletteBrick = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  slot.append(paletteBrick);
   root.append(canvas, ghost, slot);
   document.body.append(root);
 
@@ -78,15 +97,23 @@ function mountPaletteDrag(options: { brickSize?: { width: number; height: number
   stubRect(canvas, CANVAS_RECT);
   stubRect(slot, SLOT_RECT);
 
+  const brickSize = options.brickSize ?? { width: 200, height: 150 };
+  stubRect(paletteBrick as unknown as HTMLElement, {
+    left: 0,
+    top: 0,
+    right: brickSize.width,
+    bottom: brickSize.height,
+  });
+
   // The ghost has no layout under jsdom, so it is stubbed with a brick size by default; a test
   // that wants the size-unknown fallback passes `brickSize: null`.
   if (options.brickSize !== null) {
-    const brickSize = options.brickSize ?? { width: 200, height: 150 };
+    const ghostSize = options.ghostSize ?? brickSize;
     stubRect(ghost, {
       left: 0,
       top: 0,
-      right: brickSize.width,
-      bottom: brickSize.height,
+      right: ghostSize.width,
+      bottom: ghostSize.height,
     });
   }
 
@@ -124,6 +151,8 @@ afterEach(() => {
   draggable.mockClear();
   useWorkspaceStore.setState({ towers: {} });
   useWorkspaceViewportStore.setState({ offset: { x: 0, y: 0 } });
+  useWorkspaceScaleStore.getState().reset();
+  useConnectionPreviewStore.setState({ activeTarget: null, isValid: false, snapPosition: null });
 });
 
 // -------------------------------------------------------------------------------------------------
@@ -227,6 +256,32 @@ describe('clampDropPoint', () => {
     expect(
       clampDropPoint({ x: 1200, y: 900 }, { x: 0, y: 0 }, RECT, { width: 700, height: 650 }),
     ).toEqual({ x: 300, y: 50 });
+  });
+});
+
+// -------------------------------------------------------------------------------------------------
+
+describe('dropBrickSize', () => {
+  const GHOST = { width: 200, height: 150 };
+  const PALETTE = { width: 200 };
+
+  it('scales a ghost still drawn at the palette scale up to the workspace level', () => {
+    expect(dropBrickSize(GHOST, PALETTE, 1)).toEqual({ width: 150, height: 112.5 });
+  });
+
+  it('leaves a ghost already drawn at the workspace scale alone, so nothing is scaled twice', () => {
+    // #1069 draws the ghost at the workspace level: its measurement is the size that lands.
+    const measured = { width: 150, height: 112.5 };
+
+    expect(dropBrickSize(measured, PALETTE, 1)).toEqual(measured);
+  });
+
+  it('changes nothing at the default level, where the two scales agree', () => {
+    expect(dropBrickSize(GHOST, PALETTE, 2)).toEqual(GHOST);
+  });
+
+  it('scales up when the palette brick is not there to compare against', () => {
+    expect(dropBrickSize(GHOST, undefined, 3)).toEqual({ width: 250, height: 187.5 });
   });
 });
 
@@ -336,5 +391,91 @@ describe('useDragFromPalette drop placement', () => {
     expect(droppedTowers()).toHaveLength(1);
     // No placement fits an 800x700 brick in a 700x650 canvas, so the corner stops at the edge.
     expect(droppedTowers()[0].position).toEqual({ x: 700, y: 650 });
+  });
+
+  it('scales a ghost still drawn at the palette scale up to the workspace level', () => {
+    const { slot } = mountPaletteDrag({ brickSize: { width: 200, height: 120 } });
+    useWorkspaceScaleStore.getState().setLevel(1);
+
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 1200, y: 900 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    // 200x120 at the palette scale is 150x90 at level 1, so the far corner stops at (850, 610).
+    expect(droppedTowers()[0].position).toEqual({ x: 550, y: 560 });
+  });
+
+  it('does not scale a ghost that is already drawn at the workspace level', () => {
+    // #1069 draws the ghost at the workspace scale, so its 150x113 measurement at level 1 is
+    // already the size that lands and must not be scaled down again.
+    const { slot } = mountPaletteDrag({
+      brickSize: { width: 200, height: 150 },
+      ghostSize: { width: 150, height: 113 },
+    });
+    useWorkspaceScaleStore.getState().setLevel(1);
+
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 1200, y: 900 });
+
+    expect(droppedTowers()).toHaveLength(1);
+    // The brick is 150x113, so its far corner stops at (850, 587).
+    expect(droppedTowers()[0].position).toEqual({ x: 550, y: 537 });
+  });
+
+  it('takes the snap preview down when the drop ends', () => {
+    const { slot } = mountPaletteDrag();
+    const { start, move, end } = dragListeners();
+
+    start({ target: slot, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
+    // A move over the canvas can leave a preview up; the drop has to clear it either way.
+    useConnectionPreviewStore
+      .getState()
+      .setPreviewTarget(
+        {
+          draggedTowerId: 'temp-palette-drag',
+          targetTowerId: 'tower-1',
+          targetBrickId: 'brick-1',
+          type: 'statement',
+          distance: 4,
+          centroid: { x: 10, y: 20 },
+        },
+        true,
+        { x: 10, y: 20 },
+      );
+
+    end({ clientX: 500, clientY: 250 });
+
+    expect(useConnectionPreviewStore.getState().activeTarget).toBeNull();
+    expect(useConnectionPreviewStore.getState().snapPosition).toBeNull();
+  });
+
+  it('commits nothing for a cancelled drag, but still cleans up', () => {
+    const { slot, ghost } = mountPaletteDrag();
+    const { start, move, end } = dragListeners();
+
+    start({ target: slot, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
+    useConnectionPreviewStore
+      .getState()
+      .setPreviewTarget(
+        {
+          draggedTowerId: 'temp-palette-drag',
+          targetTowerId: 'tower-1',
+          targetBrickId: 'brick-1',
+          type: 'statement',
+          distance: 4,
+          centroid: { x: 10, y: 20 },
+        },
+        true,
+        { x: 10, y: 20 },
+      );
+
+    // The browser cancels the gesture (pointercancel/touchcancel) and interact.js reports it as
+    // an end at the last coordinates; that must not place a brick or leave the preview up.
+    window.dispatchEvent(new Event('pointercancel'));
+    end({ clientX: 500, clientY: 250 });
+
+    expect(droppedTowers()).toHaveLength(0);
+    expect(ghost.style.display).toBe('none');
+    expect(useConnectionPreviewStore.getState().activeTarget).toBeNull();
   });
 });

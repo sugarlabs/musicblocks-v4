@@ -12,7 +12,7 @@ import { useWorkspaceScaleStore } from '@/stores/scale';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { createBrickModel, wrapAsRootNode } from '@/utils/brick-model-factory';
-import { DEFAULT_SCALE_LEVEL, SCALE_LEVEL_CONFIG } from '@/utils/constants';
+import { DEFAULT_SCALE_LEVEL, SCALE_LEVEL_CONFIG, type ScaleLevel } from '@/utils/constants';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { resolveCandidateConnection } from '@/utils/snap-preview-calculator';
 import { tryConnect } from '@/hooks/useBrickMove';
@@ -76,6 +76,29 @@ export function clampDropPoint(
     };
 }
 
+/**
+ * The size the dropped brick will render at, in canvas pixels.
+ *
+ * The ghost is the only live measurement of the brick being dropped, but the scale it draws at
+ * depends on whether the workspace scale has reached it yet: the palette's scale today, and the
+ * workspace's once #1069 lands. `paletteRect` is the same brick as the palette draws it, at the
+ * palette's own scale, so a ghost that matches it still has to be scaled up to the workspace
+ * level, while a ghost that does not is already the size that lands — scaling that one again
+ * would double it.
+ */
+export function dropBrickSize(
+    ghostRect: { width: number; height: number },
+    paletteRect: { width: number } | undefined,
+    level: ScaleLevel,
+): { width: number; height: number } {
+    const ratio =
+        SCALE_LEVEL_CONFIG[level].brickScale / SCALE_LEVEL_CONFIG[DEFAULT_SCALE_LEVEL].brickScale;
+    const stillAtPaletteScale = !paletteRect || Math.abs(ghostRect.width - paletteRect.width) < 1;
+    const scale = stillAtPaletteScale ? ratio : 1;
+
+    return { width: ghostRect.width * scale, height: ghostRect.height * scale };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface UseDragFromPaletteOptions {
@@ -112,6 +135,8 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
     // In-flight drag payload; null whenever no palette drag is active.
     const dragRef = useRef<{ config: PaletteBrickConfig; grabOffset: Point } | null>(null);
     const hasMovedRef = useRef(false);
+    // Set when the browser cancels the gesture; interact.js still reports that as an `end`.
+    const cancelledRef = useRef(false);
 
     useEffect(() => {
         const root = rootRef.current;
@@ -123,6 +148,7 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
             listeners: {
                 start(event: DragEvent) {
                     hasMovedRef.current = false;
+                    cancelledRef.current = false;
                     const slot = event.target as HTMLElement;
                     const ghost = ghostRef.current;
 
@@ -229,40 +255,49 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                 end(event: DragEvent) {
                     const wasMoved = hasMovedRef.current;
                     hasMovedRef.current = false;
+                    const wasCancelled = cancelledRef.current;
+                    cancelledRef.current = false;
                     const drag = dragRef.current;
                     dragRef.current = null;
 
                     // Measured before it is hidden: the ghost is the preview of exactly the
                     // brick this drop creates, so its size is the size that lands.
                     const ghostRect = ghostRef.current?.getBoundingClientRect();
+                    // The palette draws the same brick at its own scale, which never follows the
+                    // workspace zoom, so it is what tells a ghost still drawn at the palette's
+                    // scale from one already drawn at the workspace's.
+                    const paletteRect = (event.target as HTMLElement | null)
+                        ?.querySelector?.('svg')
+                        ?.getBoundingClientRect();
 
-                    // Ghost goes away on drop and cancel alike.
+                    // Ghost and preview go away on drop and cancel alike, so a rejected or
+                    // cancelled drop never leaves the snap hint stuck on screen.
                     if (ghostRef.current) ghostRef.current.style.display = 'none';
                     endDrag(wasMoved);
+                    useConnectionPreviewStore.getState().clearPreviewTarget();
 
                     const canvas = canvasRef.current;
                     if (!drag || !canvas) return;
+
+                    // A cancelled gesture is not a drop: interact.js reports a native
+                    // pointercancel/touchcancel through this same listener, with the last
+                    // coordinates, and that must not commit a tower.
+                    if (wasCancelled) return;
 
                     // A release over the palette or past the canvas edge used to be discarded
                     // without a word. It is clamped to the nearest canvas edge instead, so the
                     // drop lands where the user can see it.
                     const canvasRect = canvas.getBoundingClientRect();
-                    const level = useWorkspaceScaleStore.getState().level;
-
-                    // The ghost renders at the default scale level while the brick lands at the
-                    // workspace's, so its size is scaled by the ratio between the two.
-                    const brickScale =
-                        SCALE_LEVEL_CONFIG[level].brickScale /
-                        SCALE_LEVEL_CONFIG[DEFAULT_SCALE_LEVEL].brickScale;
                     const dropPoint = clampDropPoint(
                         { x: event.clientX, y: event.clientY },
                         drag.grabOffset,
                         canvasRect,
                         ghostRect
-                            ? {
-                                  width: ghostRect.width * brickScale,
-                                  height: ghostRect.height * brickScale,
-                              }
+                            ? dropBrickSize(
+                                  ghostRect,
+                                  paletteRect ?? undefined,
+                                  useWorkspaceScaleStore.getState().level,
+                              )
                             : undefined,
                     );
 
@@ -289,8 +324,6 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                         position,
                     });
 
-                    useConnectionPreviewStore.getState().clearPreviewTarget();
-
                     if (!tryConnect(newTowerId)) {
                         const rootNode = useWorkspaceStore.getState().towers[newTowerId]?.root;
                         if (rootNode) {
@@ -309,8 +342,18 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
             },
         });
 
+        // A native cancellation (pointercancel/touchcancel) reaches the page before interact's
+        // own handler does, so a capture listener on the window can flag it in time for `end`.
+        const markCancelled = () => {
+            cancelledRef.current = true;
+        };
+        window.addEventListener('pointercancel', markCancelled, true);
+        window.addEventListener('touchcancel', markCancelled, true);
+
         return () => {
             interactable.unset();
+            window.removeEventListener('pointercancel', markCancelled, true);
+            window.removeEventListener('touchcancel', markCancelled, true);
 
             // `end` never fires if we unmount mid-drag, so clear the in-flight payload and the
             // module-global drag store here too — else a stale drag leaks into the next mount.

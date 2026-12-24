@@ -52,6 +52,7 @@ export const attachPanDrag = (element: HTMLElement): (() => void) => {
 
     const onPointerDown = (event: PointerEvent) => {
         if (activePointerId !== null) return;
+        if (event.button !== 0) return;
         activePointerId = event.pointerId;
         lastX = event.clientX;
         lastY = event.clientY;
@@ -61,6 +62,11 @@ export const attachPanDrag = (element: HTMLElement): (() => void) => {
 
     const onPointerMove = (event: PointerEvent) => {
         if (event.pointerId !== activePointerId) return;
+        if (event.buttons === 0) {
+            activePointerId = null;
+            element.classList.remove('dragging');
+            return;
+        }
         panBy(event.clientX - lastX, event.clientY - lastY);
         lastX = event.clientX;
         lastY = event.clientY;

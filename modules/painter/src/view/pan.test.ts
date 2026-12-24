@@ -4,7 +4,7 @@ import { attachPanDrag, resetPan, setupPan } from './pan';
 
 const pointer = (type: string, id: number, x: number, y: number) => {
     const event = new Event(type);
-    Object.assign(event, { pointerId: id, clientX: x, clientY: y });
+    Object.assign(event, { pointerId: id, clientX: x, clientY: y, button: 0, buttons: 1 });
     return event;
 };
 

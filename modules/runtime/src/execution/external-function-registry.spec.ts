@@ -61,6 +61,27 @@ describe('SingerFunctionRegistry', () => {
         expect(music.movableDo).toBe(true);
     });
 
+    it.each([
+        ['declareContext_movableDo', 'false', false],
+        ['setContext_movableDo', '0', false],
+        ['setContext_movableDo', ' FALSE ', false],
+        ['declareContext_movableDo', 'true', true],
+        ['setContext_movableDo', '1', true],
+        ['declareContext_movableDo', ' True ', true],
+        ['setContext_movableDo', true, true],
+        ['declareContext_movableDo', false, false],
+        ['setContext_movableDo', 1, true],
+        ['declareContext_movableDo', 0, false],
+        ['setContext_movableDo', 'unknown', true],
+        ['declareContext_movableDo', '', false],
+    ] as const)('%s coerces %j to %s', (name, value, expected) => {
+        const r = new SingerFunctionRegistry();
+        const music = defaultMusicContext();
+        music.movableDo = !expected;
+        r.executeFunction(name, [value], music);
+        expect(music.movableDo).toBe(expected);
+    });
+
     it('keeps saved values separate per music context', () => {
         const r = new SingerFunctionRegistry();
         const a = defaultMusicContext();

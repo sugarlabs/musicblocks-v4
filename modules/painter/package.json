@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "scripts": {
     "check": "tsc",
-    "lint": "eslint src --max-warnings 0"
+    "lint": "eslint src --max-warnings 0",
+    "test": "vitest run --config ../../vitest.config.ts"
   },
   "peerDependencies": {
     "react": "~19.x",

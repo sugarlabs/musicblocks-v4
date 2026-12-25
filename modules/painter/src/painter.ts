@@ -226,7 +226,7 @@ export class ElementSetXY extends ElementStatement {
         const [x1, y1, x2, y2] = [
             _state.position.x,
             _state.position.y,
-            -params['x'] as number,
+            params['x'] as number,
             params['y'] as number,
         ];
 

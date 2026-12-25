@@ -153,9 +153,10 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
     const cancelledRef = useRef(false);
     // The pointer that started the current drag, so a cancel can be matched to it.
     const activePointerIdRef = useRef<number | undefined>(undefined);
-    // Pointers currently down on a palette slot. interact.js drag events carry no pointer id of
-    // their own, so this is where the drag learns which pointer started it.
-    const palettePointersRef = useRef(new Set<number>());
+    // Pointers currently down on a palette slot, and which slot each went down on. interact.js
+    // drag events carry no pointer id of their own, so this is where the drag learns which pointer
+    // started it: the one that went down on the slot the drag started from.
+    const palettePointersRef = useRef(new Map<number, Element>());
 
     useEffect(() => {
         const root = rootRef.current;
@@ -171,15 +172,18 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                 start(event: DragEvent) {
                     hasMovedRef.current = false;
                     cancelledRef.current = false;
-                    // interact.js does not put a pointer id on its drag events, so the pointer that
-                    // started this drag is the one whose `pointerdown` landed on a palette slot.
-                    // With more than one such pointer down there is no single answer, so a cancel
-                    // is not matched to one at all.
-                    const palettePointersDown = palettePointers;
-                    activePointerIdRef.current =
-                        palettePointersDown.size === 1 ? [...palettePointersDown][0] : undefined;
                     const slot = event.target as HTMLElement;
                     const ghost = ghostRef.current;
+
+                    // interact.js does not put a pointer id on its drag events, so the drag's
+                    // pointer is the one that went down on the slot it started from. Two pointers
+                    // down on that same slot leave no single answer, and then no cancel is
+                    // matched, which is the old behaviour.
+                    const slotPointers = [...palettePointers]
+                        .filter(([, downSlot]) => downSlot === slot)
+                        .map(([pointerId]) => pointerId);
+                    activePointerIdRef.current =
+                        slotPointers.length === 1 ? slotPointers[0] : undefined;
 
                     const brickId = slot.getAttribute('data-brick-id');
                     const config = brickId ? bricksByIdRef.current[brickId] : undefined;
@@ -396,8 +400,9 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
         const trackPalettePointerDown = (event: Event) => {
             const pointerEvent = event as PointerEvent;
             const target = pointerEvent.target as Element | null;
-            if (!target?.closest?.(PALETTE_DRAG_SOURCE_SELECTOR)) return;
-            palettePointers.add(pointerEvent.pointerId);
+            const slot = target?.closest?.(PALETTE_DRAG_SOURCE_SELECTOR);
+            if (!slot) return;
+            palettePointers.set(pointerEvent.pointerId, slot);
         };
         const forgetPointer = (event: Event) => {
             palettePointers.delete((event as PointerEvent).pointerId);

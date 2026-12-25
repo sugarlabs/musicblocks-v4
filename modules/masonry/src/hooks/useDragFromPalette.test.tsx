@@ -529,4 +529,24 @@ describe('useDragFromPalette drop placement', () => {
 
     expect(droppedTowers()).toHaveLength(0);
   });
+
+  it('matches the cancel to the slot the drag started from when two slots are pressed', () => {
+    const { slot } = mountPaletteDrag();
+    const { start, move, end } = dragListeners();
+    const otherSlot = document.createElement('div');
+    otherSlot.classList.add(PALETTE_DRAG_SOURCE_SELECTOR.slice(1));
+    otherSlot.setAttribute('data-brick-id', NOTE.id);
+    document.body.append(otherSlot);
+
+    // Both fingers are down on palette slots, but only pointer 7 started this drag, so the cancel
+    // of pointer 9 on the other slot must not discard it.
+    pressSlot(slot, 7);
+    pressSlot(otherSlot, 9);
+    start({ target: slot, clientX0: SLOT_RECT.left, clientY0: SLOT_RECT.top });
+    move({ dx: 0, dy: 0, clientX: 500, clientY: 250 });
+    cancelPointer(9);
+    end({ target: slot, clientX: 500, clientY: 250 });
+
+    expect(droppedTowers()).toHaveLength(1);
+  });
 });

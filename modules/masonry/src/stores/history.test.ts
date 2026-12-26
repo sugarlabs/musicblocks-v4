@@ -1,5 +1,9 @@
 import { act } from '@testing-library/react';
+import { makeEmptyValue } from '@/mocks/tower';
+import { DEFAULT_SCALE_LEVEL, MAX_SCALE_LEVEL } from '@/utils/constants';
+
 import { useWorkspaceHistoryStore } from './history';
+import { useWorkspaceScaleStore } from './scale';
 import { useWorkspaceStore } from './workspace';
 
 describe('Workspace History Store', () => {
@@ -7,6 +11,7 @@ describe('Workspace History Store', () => {
         act(() => {
             useWorkspaceHistoryStore.getState().clear();
             useWorkspaceStore.setState({ towers: {} });
+            useWorkspaceScaleStore.setState({ level: DEFAULT_SCALE_LEVEL });
         });
     });
 
@@ -52,6 +57,32 @@ describe('Workspace History Store', () => {
         const state = useWorkspaceHistoryStore.getState();
         expect(state.history.length).toBe(2);
         expect(state.currentIndex).toBe(0);
+    });
+
+    it('keeps the current scale level when undoing and redoing across a zoom', () => {
+        const levels = () =>
+            Object.values(useWorkspaceStore.getState().towers).map(
+                (tower) => tower.root.model.scaleLevel,
+            );
+
+        act(() => {
+            useWorkspaceStore.getState().createTower({
+                id: 'tower',
+                root: makeEmptyValue('value'),
+                position: { x: 0, y: 0 },
+            });
+            useWorkspaceHistoryStore.getState().init();
+            useWorkspaceHistoryStore.getState().commit();
+            // The snapshots above were written at the default level; zooming records nothing.
+            useWorkspaceScaleStore.getState().setLevel(MAX_SCALE_LEVEL);
+            useWorkspaceHistoryStore.getState().undo();
+        });
+        expect(levels()).toEqual([MAX_SCALE_LEVEL]);
+
+        act(() => {
+            useWorkspaceHistoryStore.getState().redo();
+        });
+        expect(levels()).toEqual([MAX_SCALE_LEVEL]);
     });
 
     it('redoes to next state', () => {

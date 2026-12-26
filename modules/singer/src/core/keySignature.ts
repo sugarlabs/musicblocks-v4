@@ -1109,13 +1109,10 @@ export default class KeySignature implements IKeySignature {
     public modalPitchToLetter(modalIndex: number): [string, number] {
         const modeLength = this.modeLength;
         modalIndex = Math.floor(Number(modalIndex));
-        let deltaOctave = Math.floor(modalIndex / modeLength);
+        const deltaOctave = Math.floor(modalIndex / modeLength);
 
-        if (modalIndex < 0) {
-            deltaOctave--;
-            while (modalIndex < 0) {
-                modalIndex += modeLength;
-            }
+        while (modalIndex < 0) {
+            modalIndex += modeLength;
         }
 
         while (modalIndex > modeLength - 1) {

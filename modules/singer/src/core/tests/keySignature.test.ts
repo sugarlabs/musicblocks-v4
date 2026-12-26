@@ -644,4 +644,20 @@ describe('Key Signature', () => {
             expect(ks.noteInScale(note)).toBe(false);
         }
     });
+
+    test('modalPitchToLetter returns the right octave delta for negative indices', () => {
+        const ks = new KeySignature('major', 'c');
+        expect(ks.modalPitchToLetter(0)).toEqual(['c', 0]);
+        expect(ks.modalPitchToLetter(7)).toEqual(['c', 1]);
+        expect(ks.modalPitchToLetter(14)).toEqual(['c', 2]);
+        expect(ks.modalPitchToLetter(-1)).toEqual(['b', -1]);
+        expect(ks.modalPitchToLetter(-7)).toEqual(['c', -1]);
+        expect(ks.modalPitchToLetter(-8)).toEqual(['b', -2]);
+        expect(ks.modalPitchToLetter(-14)).toEqual(['c', -2]);
+        expect(ks.modalPitchToLetter(-0.5)).toEqual(['b', -1]);
+
+        const pentatonic = new KeySignature('major pentatonic', 'c');
+        expect(pentatonic.modalPitchToLetter(-1)).toEqual(['a', -1]);
+        expect(pentatonic.modalPitchToLetter(-5)).toEqual(['c', -1]);
+    });
 });

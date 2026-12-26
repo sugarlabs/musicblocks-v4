@@ -575,12 +575,10 @@ export class Parser {
                 const queryInstruction = new SymQueryInstruction(variableName, tempVar);
                 this.context.currentBlock.instructions.push(queryInstruction);
                 compiledArgs.push(tempVar);
-            } else if (arg.value.type === 'BinaryOperatorExpression') {
+            } else {
                 const tempVar = this.generateTempVar();
                 this.compileExpression(arg.value, tempVar);
                 compiledArgs.push(tempVar);
-            } else {
-                compiledArgs.push(null);
             }
         }
 

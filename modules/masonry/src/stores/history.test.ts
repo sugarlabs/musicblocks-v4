@@ -60,29 +60,41 @@ describe('Workspace History Store', () => {
     });
 
     it('keeps the current scale level when undoing and redoing across a zoom', () => {
-        const levels = () =>
-            Object.values(useWorkspaceStore.getState().towers).map(
-                (tower) => tower.root.model.scaleLevel,
-            );
+        const positions = () =>
+        Object.values(useWorkspaceStore.getState().towers).map(
+            (tower) => tower.position,
+        );
 
-        act(() => {
-            useWorkspaceStore.getState().createTower({
-                id: 'tower',
-                root: makeEmptyValue('value'),
-                position: { x: 0, y: 0 },
-            });
-            useWorkspaceHistoryStore.getState().init();
-            useWorkspaceHistoryStore.getState().commit();
-            // The snapshots above were written at the default level; zooming records nothing.
-            useWorkspaceScaleStore.getState().setLevel(MAX_SCALE_LEVEL);
-            useWorkspaceHistoryStore.getState().undo();
-        });
-        expect(levels()).toEqual([MAX_SCALE_LEVEL]);
+    const levels = () =>
+        Object.values(useWorkspaceStore.getState().towers).map(
+            (tower) => tower.root.model.scaleLevel,
+        );
 
-        act(() => {
-            useWorkspaceHistoryStore.getState().redo();
+    act(() => {
+        useWorkspaceStore.getState().createTower({
+            id: 'tower',
+            root: makeEmptyValue('value'),
+            position: { x: 0, y: 0 },
         });
-        expect(levels()).toEqual([MAX_SCALE_LEVEL]);
+        useWorkspaceHistoryStore.getState().init();
+
+        // Create a meaningful state difference from the initial snapshot.
+        useWorkspaceStore.getState().updateTowerPosition('tower', { x: 100, y: 0 });
+        useWorkspaceHistoryStore.getState().commit();
+
+        useWorkspaceScaleStore.getState().setLevel(MAX_SCALE_LEVEL);
+        useWorkspaceHistoryStore.getState().undo();
+    });
+
+    expect(positions()).toEqual([{ x: 0, y: 0 }]);
+    expect(levels()).toEqual([MAX_SCALE_LEVEL]);
+
+    act(() => {
+        useWorkspaceHistoryStore.getState().redo();
+    });
+
+    expect(positions()).toEqual([{ x: 100, y: 0 }]);
+    expect(levels()).toEqual([MAX_SCALE_LEVEL]);
     });
 
     it('redoes to next state', () => {

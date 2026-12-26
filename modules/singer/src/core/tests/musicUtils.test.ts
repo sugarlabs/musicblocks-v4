@@ -29,6 +29,17 @@ describe('Music utilities', () => {
         test.each(['c ', 'c# ', 'c10'])('Reject invalid octave in pitch %s', (pitch) => {
             expect(() => validatePitch(pitch)).toThrow('bad pitch value');
         });
+
+        test.each(['ebb4', 'bbb3', 'cbb0'])('Accept valid double flat pitch %s', (pitch) => {
+            expect(() => validatePitch(pitch)).not.toThrow();
+        });
+
+        test.each(['e#b4', 'ebx4', 'ebbb4', 'ebb'])(
+            'Reject malformed accidental in pitch %s',
+            (pitch) => {
+                expect(() => validatePitch(pitch)).toThrow('bad pitch value');
+            },
+        );
     });
 
     describe('Validate stripAccidental', () => {

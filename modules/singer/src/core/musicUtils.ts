@@ -534,6 +534,10 @@ export function validatePitch(pitchName: string | number) {
                         return;
                     }
                 }
+                if (pitchName.length === 4 && pitchName.slice(1, 3) === 'bb') {
+                    // A double flat is the only two-character accidental.
+                    return;
+                }
             }
         }
     }

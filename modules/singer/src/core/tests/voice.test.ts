@@ -11,7 +11,7 @@ describe('class Voice', () => {
     describe('Validate voice initialization', () => {
         const myVoice = new Voice('myvoice', null);
 
-        test.each(['c#4', 'd#4', 'f#3', 'bb3', 'bb4', 'cx4', 'bb0'])(
+        test.each(['c#4', 'd#4', 'f#3', 'bb3', 'bb4', 'cx4', 'bb0', 'ebb4', 'bbb3'])(
             'voice play accidental pitch %s',
             (pitch) => {
                 const triggeredPitches: (string | number)[][] = [];

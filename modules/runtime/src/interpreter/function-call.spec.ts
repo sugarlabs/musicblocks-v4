@@ -4,6 +4,7 @@ import { IRProgram } from './ir-program';
 import { IRFunction } from './ir-function';
 import { IRBasicBlock } from './ir-basic-block';
 import { CallInstruction } from './instructions/call-instruction';
+import { SymAssignInstruction } from './instructions/sym-assign-instruction';
 
 describe('Function Call Integration Tests', () => {
     it('should execute function calls and returns correctly', () => {
@@ -138,5 +139,29 @@ describe('Function Call Integration Tests', () => {
         expect(consoleSpy).toHaveBeenNthCalledWith(5, 'Call: End with args: []');
 
         consoleSpy.mockRestore();
+    });
+    it('should run the body of a called function whose first block is entry_1', () => {
+        const functions = new Map();
+        functions.set(
+            'start1',
+            new IRFunction('start1', [
+                new IRBasicBlock('entry_0', [new CallInstruction('action1', [])]),
+            ]),
+        );
+        functions.set(
+            'action1',
+            new IRFunction('action1', [
+                new IRBasicBlock('entry_1', [new SymAssignInstruction('ran', true)]),
+            ]),
+        );
+        const program = new IRProgram(functions);
+
+        const interpreter = new IRInterpreter();
+        interpreter.load(program);
+        interpreter.run();
+
+        const context = interpreter.getContext()!;
+        expect(context.isHalted).toBe(true);
+        expect(context.valueStore.getValue('ran')).toBe(true);
     });
 });

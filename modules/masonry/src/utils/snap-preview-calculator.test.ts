@@ -8,6 +8,12 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import { useBrickLayoutStore } from '@/stores/brick';
 import * as statementConnect from '@/utils/statement-connect';
 import * as argumentConnect from '@/utils/argument-connect';
+import type { StatementBrickViewProps, ValueBrickViewProps } from '@/@types/brick.types';
+import type { TowerStatementNode, TowerValueNode } from '@/@types/tower.types';
+import { createBrickModel, wrapAsRootNode } from '@/utils/brick-model-factory';
+import { traverseTopDown } from '@/utils/tower-traversal';
+import type { ArgumentConnection } from '@/utils/argument-connect';
+import type { StatementConnection, StatementSocket } from '@/utils/statement-connect';
 
 vi.mock('@/stores/workspace', () => ({
     useWorkspaceStore: {
@@ -35,6 +41,96 @@ const createMockModel = (scaleLevel: number, connectorCoords: Record<string, unk
     id: 'brick-' + Math.random(),
     getConnectorCoords: () => connectorCoords,
 });
+
+const SCALE_LEVELS: (1 | 2 | 3)[] = [1, 2, 3];
+const HOST_ORIGIN = { x: 100, y: 100 };
+const COLORS = { background: '#fff', foreground: '#000', border: '#000' };
+
+type StatementModelOptions = Pick<
+    StatementBrickViewProps,
+    'paramArgs' | 'nesting' | 'hasConnectionPrev' | 'hasConnectionNext'
+>;
+
+const STATEMENT_JOIN_CASES: { socket: StatementSocket; hostOptions: StatementModelOptions }[] = [
+    { socket: 'next', hostOptions: { hasConnectionNext: true } },
+    { socket: 'nestedNext', hostOptions: { nesting: { dims: null, isFolded: false } } },
+];
+
+function createStatementNode(
+    id: string,
+    scaleLevel: 1 | 2 | 3,
+    options: StatementModelOptions = {},
+): TowerStatementNode {
+    const props: StatementBrickViewProps = {
+        kind: 'statement',
+        widget: { type: 'label', text: id },
+        colorsDefault: COLORS,
+        tooltipText: id,
+        scaleLevel,
+        ...options,
+    };
+    const model = createBrickModel(props, id);
+    if (model.kind !== 'statement') throw new Error('Expected a statement model');
+    model.computeOutline();
+
+    const node = wrapAsRootNode(model);
+    if (node.kind !== 'statement') throw new Error('Expected a statement node');
+    return node;
+}
+
+function createValueNode(id: string, scaleLevel: 1 | 2 | 3): TowerValueNode {
+    const props: ValueBrickViewProps = {
+        kind: 'value',
+        widget: { type: 'label', text: id },
+        colorsDefault: COLORS,
+        tooltipText: id,
+        scaleLevel,
+    };
+    const model = createBrickModel(props, id);
+    if (model.kind !== 'value') throw new Error('Expected a value model');
+    model.computeOutline();
+
+    const node = wrapAsRootNode(model);
+    if (node.kind !== 'value') throw new Error('Expected a value node');
+    return node;
+}
+
+function createStatementConnection(
+    parent: TowerStatementNode,
+    child: TowerStatementNode,
+    socket: StatementSocket,
+): StatementConnection {
+    return { parent, child, socket, hostTowerId: 'tower1', absorbedTowerId: 'tower2', distance: 0 };
+}
+
+function createArgumentConnection(
+    parent: TowerStatementNode,
+    child: TowerValueNode,
+): ArgumentConnection {
+    return {
+        parent,
+        child,
+        slotIndex: 0,
+        hostTowerId: 'tower1',
+        absorbedTowerId: 'tower2',
+        distance: 0,
+    };
+}
+
+function expectHintCentroid(
+    statementConnection: StatementConnection | null,
+    argumentConnection: ArgumentConnection | null,
+    bounds: { x: number; y: number } | null | undefined,
+): void {
+    vi.mocked(statementConnect.resolveStatementConnection).mockReturnValue(statementConnection);
+    vi.mocked(argumentConnect.resolveArgumentConnection).mockReturnValue(argumentConnection);
+    const result = resolveCandidateConnection('dragged-tower', useWorkspaceStore.getState());
+    if (!result || !bounds) throw new Error('Expected a connection candidate and connector bounds');
+    expect(result.target.centroid).toEqual({
+        x: HOST_ORIGIN.x + bounds.x,
+        y: HOST_ORIGIN.y + bounds.y,
+    });
+}
 
 describe('snap-preview-calculator', () => {
     beforeEach(() => {
@@ -173,5 +269,70 @@ describe('snap-preview-calculator', () => {
         expect(result).not.toBeNull();
         expect(result!.target.type).toBe('argument');
         expect(result!.target.distance).toBe(5);
+    });
+
+    describe('real-model previews across scale levels', () => {
+        for (const scaleLevel of SCALE_LEVELS) {
+            for (const { socket, hostOptions } of STATEMENT_JOIN_CASES) {
+                it(`matches the ${socket} layout at scale level ${scaleLevel}`, () => {
+                    const parent = createStatementNode('parent-id', scaleLevel, hostOptions);
+                    const child = createStatementNode('child-id', scaleLevel, {
+                        hasConnectionPrev: true,
+                    });
+                    if (socket === 'next') {
+                        parent.next = child;
+                    } else {
+                        parent.nestedNext = child;
+                    }
+                    child.prev = parent;
+                    traverseTopDown(parent, HOST_ORIGIN);
+
+                    const connection = createStatementConnection(parent, child, socket);
+                    const result = computeStatementPreview(
+                        connection,
+                        useWorkspaceStore.getState(),
+                    );
+
+                    expect(result.isValid).toBe(true);
+                    expect(result.snapPosition).toEqual(child.model.position);
+                });
+            }
+
+            it(`matches the argument layout at scale level ${scaleLevel}`, () => {
+                const parent = createStatementNode('parent-id', scaleLevel, {
+                    paramArgs: [{ argDims: { w: 40, h: 24 } }],
+                });
+                const child = createValueNode('child-id', scaleLevel);
+                parent.args[0] = child;
+                child.parent = parent;
+                traverseTopDown(parent, HOST_ORIGIN);
+
+                const connection = createArgumentConnection(parent, child);
+                const result = computeArgumentPreview(connection, useWorkspaceStore.getState());
+
+                expect(result.isValid).toBe(true);
+                expect(result.snapPosition).toEqual(child.model.position);
+            });
+
+            for (const { socket, hostOptions } of STATEMENT_JOIN_CASES) {
+                it(`uses unscaled ${socket} hint coordinates at scale level ${scaleLevel}`, () => {
+                    const parent = createStatementNode('parent-id', scaleLevel, hostOptions);
+                    const child = createStatementNode('child-id', scaleLevel, {
+                        hasConnectionPrev: true,
+                    });
+                    const connection = createStatementConnection(parent, child, socket);
+                    expectHintCentroid(connection, null, parent.model.getConnectorCoords()[socket]);
+                });
+            }
+
+            it(`uses unscaled argument hint coordinates at scale level ${scaleLevel}`, () => {
+                const parent = createStatementNode('parent-id', scaleLevel, {
+                    paramArgs: [{ argDims: { w: 40, h: 24 } }],
+                });
+                const child = createValueNode('child-id', scaleLevel);
+                const connection = createArgumentConnection(parent, child);
+                expectHintCentroid(null, connection, parent.model.getConnectorCoords().inputs[0]);
+            });
+        }
     });
 });

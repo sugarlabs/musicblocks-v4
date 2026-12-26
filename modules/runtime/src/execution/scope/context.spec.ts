@@ -87,6 +87,68 @@ describe('Context module', () => {
                 contextStack0.popFrame();
             }).toThrowError('InvalidOperationError: No context frame remaining to pop');
         });
+
+        it('reads and updates only the frame at the requested depth', () => {
+            const stack = contextManager.createContextStack();
+
+            // Base local frame (depth 1 from the nested frame).
+            stack.setLocalKeyMapAtDepth(0, {
+                foo: 10,
+                bar: 'base',
+            });
+
+            stack.pushFrame();
+
+            // Current frame owns only bar.
+            stack.setLocalKeyMapAtDepth(0, {
+                bar: 'inner',
+            } as TContextDummy);
+
+            expect(
+                () => stack.setLocalKeyMapAtDepth(
+                    -1, {} as TContextDummy
+                )
+            ).toThrow();
+            expect(
+                () => stack.setLocalKeyMapAtDepth(
+                    2, {} as TContextDummy
+                )
+            ).toThrow();
+
+            // Updating the parent must not overwrite the child.
+            stack.setLocalKeyMapAtDepth(1, {
+                foo: 20,
+                bar: 'updated-base',
+            });
+
+            expect(stack.getLocalKeyMapAtDepth(0)).toEqual({
+                bar: 'inner',
+            });
+
+            expect(stack.getLocalKeyMapAtDepth(1)).toEqual({
+                foo: 20,
+                bar: 'updated-base',
+            });
+
+            // Flattened lookup should still inherit parent keys.
+            expect(stack.contextLocalKeyMap).toEqual({
+                foo: 20,
+                bar: 'inner',
+            });
+
+            stack.popFrame();
+        });
+
+        it('rejects invalid local frame depths', () => {
+            const stack = contextManager.createContextStack();
+
+            expect(() => stack.getLocalKeyMapAtDepth(-1)).toThrow();
+            expect(() => stack.getLocalKeyMapAtDepth(0.5)).toThrow();
+            expect(() => stack.getLocalKeyMapAtDepth(1)).toThrow();
+
+           expect(() => stack.setLocalKeyMapAtDepth(-1, {} as TContextDummy)).toThrow();
+           expect(() => stack.setLocalKeyMapAtDepth(2, {} as TContextDummy)).toThrow();
+        });
     });
 
     describe('Context Manager', () => {

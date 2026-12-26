@@ -585,17 +585,17 @@ export default class Temperament implements ITemperament {
         this._ratios = ratios;
         this._intervals = intervals;
         this._octaveLength = intervals.length - 1;
-        this._freqs = [this._baseFrequency];
+        this._freqs = [];
 
+        // Build every octave from its own root so each one holds all of its notes and the ratios
+        // are applied to the right base, then close the table with the root of the next octave.
         for (let octave = 0; octave < this.numberOfOctaves; octave++) {
-            const c = this._freqs[this._freqs.length - 1];
+            const root = this._baseFrequency * Math.pow(2, octave);
             for (let i = 0; i < this._octaveLength; i++) {
-                if (i === 0) {
-                    continue;
-                }
-                this._freqs.push(c * ratios[intervals[i]]);
+                this._freqs.push(root * ratios[intervals[i]]);
             }
         }
+        this._freqs.push(this._baseFrequency * Math.pow(2, this.numberOfOctaves));
 
         this._generateGenericNoteNames();
     }
@@ -618,18 +618,17 @@ export default class Temperament implements ITemperament {
         // The interval table of the previous temperament no longer describes this layout.
         this._intervals = [];
         this._ratios = {};
-        this._freqs = [this._baseFrequency];
+        this._freqs = [];
 
-        // nth root of 2
-        const root = Math.pow(2, 1 / nsteps);
+        // Same as generate(): build every octave from its own root, then close the table with the
+        // root of the next octave.
         for (let octave = 0; octave < this.numberOfOctaves; octave++) {
+            const root = this._baseFrequency * Math.pow(2, octave);
             for (let i = 0; i < this._octaveLength; i++) {
-                if (i == 0) {
-                    continue;
-                }
-                this._freqs.push(this._freqs[this._freqs.length - 1] * root);
+                this._freqs.push(root * Math.pow(2, i / nsteps));
             }
         }
+        this._freqs.push(this._baseFrequency * Math.pow(2, this.numberOfOctaves));
 
         this._generateGenericNoteNames();
     }

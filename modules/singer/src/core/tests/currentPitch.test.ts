@@ -106,6 +106,24 @@ describe('class CurrentPitch', () => {
             expect(Math.round(boundaryPitch.freq)).toBe(33);
         });
 
+        test('The last pitch number in the table is C8', () => {
+            const cp = new CurrentPitch();
+            cp.setPitch(96);
+            expect(cp.number).toBe(96);
+            expect(cp.genericName).toBe('n0');
+            expect(cp.octave).toBe(8);
+            expect(Number(cp.freq.toFixed(2))).toBe(4186.01);
+        });
+
+        test('An integer past the end of the table is read as a frequency', () => {
+            const cp = new CurrentPitch();
+            cp.setPitch(97);
+            // 97 Hz snaps to the nearest note, G2 (98 Hz)
+            expect(Math.round(cp.freq)).toBe(98);
+            expect(cp.genericName).toBe('n7');
+            expect(cp.octave).toBe(2);
+        });
+
         test('Transpose correctly after setting the pitch at the octave boundary', () => {
             const semitonePitch = new CurrentPitch();
             semitonePitch.setPitch(12);

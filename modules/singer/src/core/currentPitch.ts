@@ -131,12 +131,12 @@ export default class CurrentPitch implements ICurrentPitch {
             // pitchName is int
             else {
                 /*
-                 * A few assumptions here: If the int > number of defined in the temperament, assume
+                 * A few assumptions here: If the int >= number of notes in the temperament, assume
                  * it is a frequency. If the int < number of semitones in an octave, assume it is a
                  * semitone index. Otherwise, assume it is an index in the list of frequencies (a
                  * pitch number).
                  */
-                if (pitchName > this._t.numberOfNotesInTemperament) {
+                if (pitchName >= this._t.numberOfNotesInTemperament) {
                     this._defineByFrequency(pitchName);
                 } else if (pitchName >= this._t.numberOfSemitonesInOctave) {
                     // Assume it is a pitch number.

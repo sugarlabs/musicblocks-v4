@@ -16,6 +16,19 @@ import { Input } from '@/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Slider } from '@/ui/slider';
 
+// A stable number per widget object, for the inputs' React keys.
+const widgetKeys = new WeakMap<WidgetInput, number>();
+let nextWidgetKey = 0;
+
+function widgetKeyOf(widget: WidgetInput): number {
+  let key = widgetKeys.get(widget);
+  if (key === undefined) {
+    key = nextWidgetKey++;
+    widgetKeys.set(widget, key);
+  }
+  return key;
+}
+
 export interface WidgetProps {
   widget: WidgetInput;
   fontSize: number;
@@ -40,13 +53,11 @@ export function Widget({
     color,
   };
 
-  // CRITICAL: We generate a unique key combining the widget type and its initial value.
-  // When switching between stories in Storybook (e.g. Textbox -> Numberbox), Storybook
-  // re-uses the component and just changes the props.
-  // Without this key, React would reuse the uncontrolled `<input>` DOM element, and a string
-  // typed into the textbox would break the numberbox because "Hello" is invalid in type="number".
-  // Changing the key forces React to completely destroy the old input and mount a fresh one.
-  const key = `${widget.type}-${String(widget.value)}`;
+  // Most inputs are uncontrolled, so a new widget object (a Storybook story switch, an undo, an
+  // import) needs a fresh input, or React would keep showing the old value. The key follows the
+  // widget object rather than its value: editing mutates `widget.value` in place, and a key built
+  // from it would remount the input, and drop its focus, whenever the brick re-renders.
+  const key = `${widget.type}-${widgetKeyOf(widget)}`;
 
   switch (widget.type) {
     case 'select':
@@ -170,7 +181,7 @@ function TextboxWidget({
     <Input
       data-brick-control=""
       type="text"
-      defaultValue={widget.value as string}
+      value={val}
       onChange={(e) => {
         setVal(e.target.value);
         widget.value = e.target.value;

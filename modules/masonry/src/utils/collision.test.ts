@@ -21,16 +21,96 @@ const SPACE_CLASSES: {
 ];
 
 describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
-    it('drops objects placed too close to the edge', () => {
+    it('detects objects beyond the positive collision-space boundary', () => {
         const space = new SpaceClass(100, 100);
         space.setOptions({ shape: 'square', threshold: 0 });
 
-        // half = 10, so a centre of 5 falls outside the valid [10, 90] margin on both axes
-        space.createObjects([{ id: 1, x: 5, y: 5, w: 20, h: 20 }]);
+        space.createObjects([{ id: 1, x: 6000, y: 6000, w: 20, h: 20 }]);
 
-        expect(space.checkCollision({ id: 999, x: 5, y: 5, w: 20, h: 20 })).toEqual([]);
+        expect(space.checkCollision({ id: 999, x: 6000, y: 6000, w: 20, h: 20 })).toEqual([1]);
     });
 
+    it('detects objects at negative coordinates', () => {
+        const space = new SpaceClass(100, 100);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects([{ id: 1, x: -200, y: -200, w: 20, h: 20 }]);
+
+        expect(space.checkCollision({ id: 999, x: -200, y: -200, w: 20, h: 20 })).toEqual([1]);
+    });
+    it('detects objects whose bounds cross the origin', () => {
+        const space = new SpaceClass(100, 100);
+        space.setOptions({ shape: 'square', threshold: 0 });
+        space.createObjects([{ id: 1, x: 0, y: 0, w: 20, h: 20 }]);
+        expect(space.checkCollision({ id: 999, x: 0, y: 0, w: 20, h: 20 })).toEqual([1]);
+    });
+    it('detects overlapping objects whose bounds cross the origin', () => {
+        const space = new SpaceClass(4000, 4000);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects(
+            Array.from({ length: 5 }, (_, index) => ({
+                id: index + 1,
+                x: -1,
+                y: -1,
+                w: 4,
+                h: 4,
+            })),
+        );
+
+        expect(
+            space
+                .checkCollision({
+                    id: 999,
+                    x: 40,
+                    y: 40,
+                    w: 100,
+                    h: 100,
+                })
+                .sort((a, b) => a - b),
+        ).toEqual([1, 2, 3, 4, 5]);
+    });
+    it('detects root-crossing objects from negative-side probes', () => {
+        const space = new SpaceClass(100, 100);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects(
+            Array.from({ length: 5 }, (_, index) => ({
+                id: index + 1,
+                x: -1,
+                y: -1,
+                w: 4,
+                h: 4,
+            })),
+        );
+
+        expect(
+            space
+                .checkCollision({
+                    id: 999,
+                    x: -50,
+                    y: -50,
+                    w: 100,
+                    h: 100,
+                })
+                .sort((a, b) => a - b),
+        ).toEqual([1, 2, 3, 4, 5]);
+    });
+    it('detects collisions using object centres with different sizes', () => {
+        const space = new SpaceClass(400, 400);
+        space.setOptions({ shape: 'square', threshold: 0 });
+
+        space.createObjects([{ id: 1, x: 50, y: 50, w: 20, h: 20 }]);
+        expect(
+            space.checkCollision({
+                id: 999,
+                x: 10,
+                y: 10,
+                w: 100,
+                h: 100,
+            }),
+        ).toEqual([1]);
+    });
     it('keeps objects placed within the valid margin', () => {
         const space = new SpaceClass(100, 100);
         space.setOptions({ shape: 'square', threshold: 0 });
@@ -101,6 +181,16 @@ describe.each(SPACE_CLASSES)('$name', ({ SpaceClass }) => {
 
         space.updateObjects([{ id: 1, x: 75, y: 50, w: 20, h: 20 }]);
         expect(space.checkCollision(probe)).toEqual([1]);
+    });
+
+    it('preserves object dimensions when updating its position', () => {
+        const space = new SpaceClass(200, 200);
+        space.setOptions({ shape: 'square', threshold: 0 });
+        space.createObjects([{ id: 1, x: 50, y: 50, w: 20, h: 20 }]);
+        space.updateObjects([{ id: 1, x: 75, y: 50, w: 100, h: 100 }]);
+        expect(
+            space.checkCollision({ id: 999, x: 90, y: 50, w: 10, h: 10 }),
+        ).toEqual([]);
     });
 
     it('reset clears tracked objects and restores the default shape/threshold', () => {

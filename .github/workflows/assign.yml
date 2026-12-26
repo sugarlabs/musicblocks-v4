@@ -1,8 +1,7 @@
 name: Assign issue on command
 
-# Lets anyone claim an issue by commenting `/assign` (self) or `/assign @username`.
-# Guards: the target must have no open PR and must not already be assigned to another
-# open issue, and an issue that is already claimed is not reassigned.
+# Lets anyone claim an issue with `/assign` (self or `@username`) or leave with `/unassign`.
+# Keeps a parent issue and its open direct sub-issues locked to one contributor.
 
 on:
   issue_comment:
@@ -12,16 +11,19 @@ permissions:
   issues: write
   pull-requests: read
 
-# Serialize every run so two concurrent /assign commands cannot both pass the guards.
+# Serialize every run so two concurrent commands cannot both pass the guards.
 concurrency:
   group: assign-issue-command
   cancel-in-progress: false
 
 jobs:
   assign:
-    name: Assign issue
-    # Only on issues (not pull request comments) and only for the /assign command.
-    if: ${{ !github.event.issue.pull_request && startsWith(github.event.comment.body, '/assign') }}
+    name: Assign or unassign issue
+    # Only on issues (not pull request comments) and only for /assign or /unassign.
+    if: >-
+      ${{ !github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/assign') ||
+      startsWith(github.event.comment.body, '/unassign')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7
@@ -36,21 +38,196 @@ jobs:
               github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body: text });
 
             // Must be the command itself, not something like "/assigned".
-            if (!/^\/assign(\s|$)/.test(body)) {
+            const commandMatch = body.match(/^\/(assign|unassign)(\s|$)/);
+            if (!commandMatch) {
+              return;
+            }
+            const command = commandMatch[1];
+
+            // Optional "@username" (or "username") after the command; otherwise target the commenter.
+            const rest = body.replace(/^\/(assign|unassign)\s*/, '').trim();
+            const named = rest.match(/^@?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)/);
+            const target = named ? named[1] : commenter;
+            const sameUser = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+            // Contributors can unassign themselves; only repo maintainers/triagers can unassign others.
+            if (command === 'unassign' && !sameUser(target, commenter)) {
+              let canManageOthers = false;
+              try {
+                const perm = await github.rest.repos.getCollaboratorPermissionLevel({
+                  owner,
+                  repo,
+                  username: commenter,
+                });
+                canManageOthers =
+                  ['admin', 'write'].includes(perm.data.permission) ||
+                  ['triage', 'maintain'].includes(perm.data.role_name);
+              } catch (error) {
+                core.warning(`Failed to check collaborator permissions: ${error.message}`);
+                await reply('Could not verify permissions right now. Please try again.');
+                return;
+              }
+              if (!canManageOthers) {
+                await reply('Only maintainers can /unassign another user.');
+                return;
+              }
+            }
+
+            // Load the issue with its direct parent, siblings, and direct sub-issues.
+            const hierarchyQuery = `
+              query($owner: String!, $repo: String!, $issueNumber: Int!, $cursor: String) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $issueNumber) {
+                    number
+                    state
+                    assignees(first: 20) { nodes { login } }
+                    parent {
+                      number
+                      state
+                      assignees(first: 20) { nodes { login } }
+                      subIssues(first: 100) {
+                        pageInfo { hasNextPage }
+                        nodes { number }
+                      }
+                    }
+                    subIssues(first: 100, after: $cursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        number
+                        state
+                        assignees(first: 20) { nodes { login } }
+                      }
+                    }
+                  }
+                }
+              }
+            `;
+
+            let issue;
+            const subIssues = [];
+            try {
+              let cursor = null;
+              do {
+                const res = await github.graphql(hierarchyQuery, {
+                  owner,
+                  repo,
+                  issueNumber,
+                  cursor,
+                });
+                issue = res.repository.issue;
+                if (!issue) throw new Error('Issue not found');
+                subIssues.push(...issue.subIssues.nodes);
+                cursor = issue.subIssues.pageInfo.hasNextPage
+                  ? issue.subIssues.pageInfo.endCursor
+                  : null;
+              } while (cursor);
+            } catch (error) {
+              core.warning(`Failed to fetch issue hierarchy: ${error.message}`);
+              await reply('Could not check parent/sub-issue links right now. Please try again.');
               return;
             }
 
-            // Optional "@username" after the command; otherwise assign the commenter.
-            const rest = body.replace(/^\/assign\s*/, '').trim();
-            const named = rest.match(/^@?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)/);
-            const target = named ? named[1] : commenter;
+            if (issue.parent?.subIssues?.pageInfo?.hasNextPage) {
+              await reply(
+                'This parent issue has too many sub-issues to verify safely. Please ask a maintainer.',
+              );
+              return;
+            }
+
+            if (command !== 'unassign' && issue.state !== 'OPEN') {
+              await reply('This issue is closed.');
+              return;
+            }
+
+            const logins = (node) => (node.assignees?.nodes || []).map((a) => a.login);
+            const hasLogin = (node, user) => logins(node).some((login) => sameUser(login, user));
+            const openSubIssues = subIssues.filter((sub) => sub.state === 'OPEN');
+
+            if (command === 'unassign') {
+              if (issue.state === 'OPEN' && issue.parent && hasLogin(issue.parent, target)) {
+                await reply(
+                  `Please run \`/unassign\` on parent issue #${issue.parent.number} to unassign the whole group.`,
+                );
+                return;
+              }
+
+              const toUnassign = [];
+              if (hasLogin(issue, target)) toUnassign.push(issueNumber);
+              for (const sub of openSubIssues) {
+                if (hasLogin(sub, target)) toUnassign.push(sub.number);
+              }
+
+              if (toUnassign.length === 0) {
+                await reply(`@${target} is not assigned to this issue.`);
+                return;
+              }
+
+              const unassignedNums = [];
+              const failedUnassign = [];
+              for (const num of toUnassign) {
+                try {
+                  await github.rest.issues.removeAssignees({
+                    owner,
+                    repo,
+                    issue_number: num,
+                    assignees: [target],
+                  });
+                  unassignedNums.push(`#${num}`);
+                } catch (error) {
+                  core.warning(`Failed to unassign #${num}: ${error.message}`);
+                  failedUnassign.push(`#${num}`);
+                }
+              }
+
+              if (unassignedNums.length === 0) {
+                await reply(`Could not unassign @${target} from ${failedUnassign.join(', ')}.`);
+                return;
+              }
+
+              const summary = `Unassigned @${target} from ${unassignedNums.join(', ')}.`;
+              await reply(
+                failedUnassign.length > 0
+                  ? `${summary} Could not unassign ${failedUnassign.join(', ')}.`
+                  : summary,
+              );
+              return;
+            }
 
             // Do not overwrite an existing claim.
-            const issue = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
-            if (issue.data.assignees && issue.data.assignees.length > 0) {
-              const who = issue.data.assignees.map((a) => `@${a.login}`).join(', ');
+            const currentAssignees = logins(issue);
+            if (currentAssignees.length > 0) {
+              const who = currentAssignees.map((login) => `@${login}`).join(', ');
               await reply(`This issue is already assigned to ${who}.`);
               return;
+            }
+
+            // Sub-issues can only be claimed via an open parent or by its assignee.
+            if (issue.parent && issue.parent.state === 'OPEN') {
+              const parentAssignees = logins(issue.parent);
+              if (parentAssignees.length === 0) {
+                await reply(
+                  `Sub-issues cannot be claimed on their own. Please comment \`/assign\` on parent issue #${issue.parent.number} instead.`,
+                );
+                return;
+              }
+              if (!hasLogin(issue.parent, target)) {
+                const who = parentAssignees.map((login) => `@${login}`).join(', ');
+                await reply(
+                  `This sub-issue is locked to ${who} via parent issue #${issue.parent.number}.`,
+                );
+                return;
+              }
+            }
+
+            // Refuse to split ownership if any open sub-issue belongs to someone else.
+            for (const sub of openSubIssues) {
+              const conflict = logins(sub).find((login) => !sameUser(login, target));
+              if (conflict) {
+                await reply(
+                  `Cannot assign #${issueNumber} because sub-issue #${sub.number} is already assigned to @${conflict}.`,
+                );
+                return;
+              }
             }
 
             // An open PR means they already have work in flight.
@@ -58,7 +235,9 @@ jobs:
               q: `repo:${owner}/${repo} is:pr is:open author:${target}`,
             });
             if (openPrs.data.incomplete_results) {
-              await reply(`Could not check @${target}'s open pull requests right now. Please run the command again.`);
+              await reply(
+                `Could not check @${target}'s open pull requests right now. Please run the command again.`,
+              );
               return;
             }
             if (openPrs.data.total_count > 0) {
@@ -68,30 +247,78 @@ jobs:
               return;
             }
 
-            // One issue at a time.
+            // One task at a time; parent, direct sub-issues, and siblings count as one group.
             const openIssues = await github.rest.search.issuesAndPullRequests({
               q: `repo:${owner}/${repo} is:issue is:open assignee:${target}`,
+              per_page: 100,
             });
-            if (openIssues.data.incomplete_results) {
-              await reply(`Could not check @${target}'s current issues right now. Please run the command again.`);
-              return;
-            }
-            if (openIssues.data.total_count > 0) {
-              await reply(`@${target} is already assigned to another issue. Only one at a time.`);
+            if (
+              openIssues.data.incomplete_results ||
+              openIssues.data.total_count > openIssues.data.items.length
+            ) {
+              await reply(
+                `Could not check @${target}'s current issues right now. Please run the command again.`,
+              );
               return;
             }
 
-            const result = await github.rest.issues.addAssignees({
-              owner,
-              repo,
-              issue_number: issueNumber,
-              assignees: [target],
-            });
-            const assigned = (result.data.assignees || []).some(
-              (a) => a.login.toLowerCase() === target.toLowerCase(),
-            );
+            const sameFamily = new Set([issueNumber, ...subIssues.map((sub) => sub.number)]);
+            if (issue.parent) {
+              sameFamily.add(issue.parent.number);
+              for (const sibling of issue.parent.subIssues?.nodes || []) {
+                sameFamily.add(sibling.number);
+              }
+            }
+
+            const unrelatedIssue = openIssues.data.items.find((item) => !sameFamily.has(item.number));
+            if (unrelatedIssue) {
+              await reply(
+                `@${target} is already assigned to another issue (#${unrelatedIssue.number}). Only one at a time.`,
+              );
+              return;
+            }
+
+            // Assign this issue and any open unassigned direct sub-issues.
+            const toAssign = [
+              issueNumber,
+              ...openSubIssues.filter((sub) => logins(sub).length === 0).map((sub) => sub.number),
+            ];
+            const assignedNums = [];
+            const failedNums = [];
+
+            for (const num of toAssign) {
+              try {
+                const result = await github.rest.issues.addAssignees({
+                  owner,
+                  repo,
+                  issue_number: num,
+                  assignees: [target],
+                });
+                const ok = (result.data.assignees || []).some((a) => sameUser(a.login, target));
+                if (ok) {
+                  assignedNums.push(`#${num}`);
+                } else {
+                  failedNums.push(`#${num}`);
+                  // Stop before assigning sub-issues if assigning the parent failed.
+                  if (num === issueNumber) break;
+                }
+              } catch (error) {
+                core.warning(`Failed to assign #${num}: ${error.message}`);
+                failedNums.push(`#${num}`);
+                if (num === issueNumber) break;
+              }
+            }
+
+            if (assignedNums.length === 0) {
+              await reply(
+                `Could not assign @${target}. They may need to comment on the repository first, or they lack access.`,
+              );
+              return;
+            }
+
+            const summary = `Assigned ${assignedNums.join(', ')} to @${target}.`;
             await reply(
-              assigned
-                ? `Assigned to @${target}.`
-                : `Could not assign @${target}. They may need to comment on the repository first, or they lack access.`,
+              failedNums.length > 0
+                ? `${summary} Could not assign ${failedNums.join(', ')} (comment on those sub-issues and run \`/assign\` there, or ask a maintainer).`
+                : summary,
             );

@@ -14,9 +14,13 @@ import { NumericLiteralExpression } from '../ast/expression/NumericLiteralExpres
 import { StringLiteralExpression } from '../ast/expression/StringLiteralExpression';
 import { BooleanLiteralExpression } from '../ast/expression/BooleanLiteralExpression';
 import { BinaryOperatorExpression } from '../ast/expression/BinaryOperatorExpression';
+import { UnaryOperatorExpression } from '../ast/expression/UnaryOperatorExpression';
 import { ArrayExpression } from '../ast/expression/ArrayExpression';
 import { createMusicBlocksProgram } from '../examples/MusicBlocksProgram';
 import { createMusicBlocksProgram2 } from '../examples/MusicBlocksProgram2';
+import { IRInterpreter } from '../../../runtime/src/interpreter/interpreter';
+import { CallInstruction } from '../../../runtime/src/interpreter/instructions/call-instruction';
+import { SymAssignInstruction } from '../../../runtime/src/interpreter/instructions/sym-assign-instruction';
 
 describe('Compiler', () => {
     let compiler: Compiler;
@@ -172,6 +176,55 @@ describe('Compiler', () => {
             expect(instructions[0].constructor.name).toBe('SymDeclareInstruction');
             expect(instructions[1].constructor.name).toBe('SymAssignInstruction');
         }
+    });
+
+    it.each([true, false])('should pass the boolean %s to a called function', (value) => {
+        // doWork(value);
+        const program = new ProgramDeclaration([
+            new ThreadFunctionDeclaration(
+                new Block([
+                    new FunctionCallStatement(new IdentifierExpression('doWork'), [
+                        {
+                            param: new IdentifierExpression('x'),
+                            value: new BooleanLiteralExpression(value),
+                        },
+                    ]),
+                ]),
+            ),
+        ]);
+        const executeFunction = vi.fn();
+
+        const interpreter = new IRInterpreter({ hasFunction: () => true, executeFunction });
+        interpreter.load(compiler.compile(program));
+        interpreter.run();
+
+        expect(executeFunction).toHaveBeenCalledTimes(1);
+        expect(executeFunction.mock.calls[0][1]).toEqual([value]);
+    });
+
+    it('should evaluate a unary operation argument into a temp variable', () => {
+        // doWork(sqrt(9));
+        const program = new ProgramDeclaration([
+            new ThreadFunctionDeclaration(
+                new Block([
+                    new FunctionCallStatement(new IdentifierExpression('doWork'), [
+                        {
+                            param: new IdentifierExpression('x'),
+                            value: new UnaryOperatorExpression(
+                                'sqrt',
+                                new NumericLiteralExpression(9),
+                            ),
+                        },
+                    ]),
+                ]),
+            ),
+        ]);
+
+        const [assign, call] = compiler.compile(program).functions.get('start1')!.blocks[0]
+            .instructions as [SymAssignInstruction, CallInstruction];
+
+        expect(assign.source).toEqual({ op: 'sqrt', operand: 9 });
+        expect(call.parameters).toEqual([assign.destinationVariable]);
     });
 
     it('should compile multiple thread functions with different names', () => {

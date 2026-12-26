@@ -3,6 +3,8 @@ import type { JSX } from 'react';
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { attachPanDrag, setupPan } from '../pan';
+
 import { setupCartesian } from './utils/background';
 
 // -- stylesheet -----------------------------------------------------------------------------------
@@ -20,7 +22,7 @@ let _mountedCallback: CallableFunction;
 // -- component definition -------------------------------------------------------------------------
 
 /**
- * Painter component.
+ * Painter component
  * @returns root JSX element of the Painter component
  */
 function Painter(): JSX.Element {
@@ -28,6 +30,8 @@ function Painter(): JSX.Element {
   const artboardRef = useRef(null);
   const artboardBackgroundRef = useRef(null);
   const interactorRef = useRef(null);
+  const wrapperRef = useRef<HTMLElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     _artboard = artboardRef.current!;
@@ -37,24 +41,31 @@ function Painter(): JSX.Element {
     _mountedCallback();
 
     setupCartesian(backgroundRef.current!);
+
+    const viewport = viewportRef.current!;
+    setupPan(viewport);
+
+    return attachPanDrag(wrapperRef.current!);
   }, []);
 
   return (
     <>
-      <section id="artboard-wrapper">
-        <div id="artboard-background" ref={backgroundRef}></div>
-        <div id="artboard-container">
-          <div className="artboard" ref={artboardRef}></div>
-          <div className="artboard-background" ref={artboardBackgroundRef}></div>
+      <section id="artboard-wrapper" ref={wrapperRef}>
+        <div id="artboard-viewport" ref={viewportRef}>
+          <div id="artboard-background" ref={backgroundRef}></div>
+          <div id="artboard-container">
+            <div className="artboard" ref={artboardRef}></div>
+            <div className="artboard-background" ref={artboardBackgroundRef}></div>
+          </div>
+          <div id="artboard-interactor" ref={interactorRef}></div>
         </div>
-        <div id="artboard-interactor" ref={interactorRef}></div>
       </section>
     </>
   );
 }
 
 /**
- * Mounts the React component inside the DOM container.
+ * Mounts the React component inside the DOM container
  * @param container DOM container
  * @returns a `Promise` of an object containing the DOM artboard and interactor elements
  */

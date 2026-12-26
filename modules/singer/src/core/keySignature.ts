@@ -1447,12 +1447,22 @@ export default class KeySignature implements IKeySignature {
 
         // Since the startingPitch was not in the scale, we need to
         // account for its distance from the closestNote.
+        // The steps were counted from the closest note, which can sit across the
+        // octave line from the starting pitch (B snaps up to C); carry that octave.
+        // A generic name can keep its accidental (n0#), so read its position as closestNote
+        // does: n11# is n0, as b# is c.
+        const [strippedPitch, accidental] = stripAccidental(genericPitch);
+        const [pitchIndex] = this._mapToSemitoneRange(
+            this._noteNames.indexOf(strippedPitch) + accidental,
+            0,
+        );
+        deltaOctave += Math.floor((pitchIndex + distance) / this._noteNames.length);
         let i = this._noteNames.indexOf(genericNewNote) - distance;
         if (i > this._noteNames.length - 1) {
             deltaOctave += 1;
             i -= this._noteNames.length;
         } else if (i < 0) {
-            deltaOctave += 1;
+            deltaOctave -= 1;
             i += this._noteNames.length;
         }
         return [

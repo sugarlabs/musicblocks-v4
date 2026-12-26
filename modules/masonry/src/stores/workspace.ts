@@ -20,6 +20,7 @@ import {
 } from '@/utils/import-export';
 import type { ExportedProject, ImportIdStrategy } from '@/@types/import-export.types';
 import { useBrickLayoutStore } from '@/stores/brick';
+import { useWorkspaceScaleStore } from '@/stores/scale';
 import { listNodes, listVisibleNodes, traverseTopDown } from '@/utils/tower-traversal';
 
 /** How far a duplicated tower sits from the tower it was copied from. */
@@ -790,6 +791,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             // Everything that can reject the payload happens first, and reads nothing from the
             // store: if this throws, the workspace below is still whole.
             const towers = importProject(payload, strategy);
+
+            // The payload carries the level it was written at, but the workspace has one level for
+            // every brick, and zooming neither records history nor rewrites older snapshots.
+            const { level } = useWorkspaceScaleStore.getState();
+            for (const tower of Object.values(towers)) {
+                for (const node of listNodes(tower.root)) node.model.scaleLevel = level;
+            }
 
             const stale = Object.values(get().towers).flatMap((tower) =>
                 listNodes(tower.root).map((node) => node.model.id),

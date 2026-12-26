@@ -9,6 +9,7 @@ import {
 } from './workspace';
 import { useBrickLayoutStore } from './brick';
 import { useWorkspaceHistoryStore } from '@/stores/history';
+import { useWorkspaceScaleStore } from '@/stores/scale';
 import {
     expressionTree,
     makeEmptyExpression,
@@ -19,6 +20,7 @@ import {
 } from '@/mocks/tower';
 import { exportWorkspace } from '@/utils/import-export';
 import { joinStatement, resolveStatementConnection } from '@/utils/statement-connect';
+import { DEFAULT_SCALE_LEVEL, MAX_SCALE_LEVEL } from '@/utils/constants';
 import { listNodes, listVisibleNodes, traverseTopDown } from '@/utils/tower-traversal';
 import type { Bounds, Point } from '@/@types/common.types';
 import type { TowerExpressionNode, TowerNode, TowerStatementNode } from '@/@types/tower.types';
@@ -716,6 +718,7 @@ describe('Workspace Store Collision Space', () => {
         beforeEach(() => {
             act(() => {
                 useBrickLayoutStore.setState({ coords: {}, mounted: {}, positioned: {} });
+                useWorkspaceScaleStore.setState({ level: DEFAULT_SCALE_LEVEL });
             });
         });
 
@@ -816,6 +819,18 @@ describe('Workspace Store Collision Space', () => {
                 listNodes(t.root).map((n) => n.model.id),
             );
             expect(secondIds.some((id) => firstIds.includes(id))).toBe(false);
+        });
+
+        it('draws the imported bricks at the workspace scale level, not the saved one', () => {
+            act(() => {
+                useWorkspaceScaleStore.setState({ level: MAX_SCALE_LEVEL });
+                useWorkspaceStore.getState().importWorkspace(payload());
+            });
+
+            const towers = Object.values(useWorkspaceStore.getState().towers);
+            for (const node of towers.flatMap((tower) => listNodes(tower.root))) {
+                expect(node.model.scaleLevel).toBe(MAX_SCALE_LEVEL);
+            }
         });
 
         it('leaves the workspace untouched when the payload is invalid', () => {

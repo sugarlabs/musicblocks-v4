@@ -1,5 +1,9 @@
 import { act } from '@testing-library/react';
+import { makeEmptyValue } from '@/mocks/tower';
+import { DEFAULT_SCALE_LEVEL, MAX_SCALE_LEVEL } from '@/utils/constants';
+
 import { useWorkspaceHistoryStore } from './history';
+import { useWorkspaceScaleStore } from './scale';
 import { useWorkspaceStore } from './workspace';
 
 describe('Workspace History Store', () => {
@@ -7,6 +11,7 @@ describe('Workspace History Store', () => {
         act(() => {
             useWorkspaceHistoryStore.getState().clear();
             useWorkspaceStore.setState({ towers: {} });
+            useWorkspaceScaleStore.setState({ level: DEFAULT_SCALE_LEVEL });
         });
     });
 
@@ -52,6 +57,44 @@ describe('Workspace History Store', () => {
         const state = useWorkspaceHistoryStore.getState();
         expect(state.history.length).toBe(2);
         expect(state.currentIndex).toBe(0);
+    });
+
+    it('keeps the current scale level when undoing and redoing across a zoom', () => {
+        const positions = () =>
+        Object.values(useWorkspaceStore.getState().towers).map(
+            (tower) => tower.position,
+        );
+
+    const levels = () =>
+        Object.values(useWorkspaceStore.getState().towers).map(
+            (tower) => tower.root.model.scaleLevel,
+        );
+
+    act(() => {
+        useWorkspaceStore.getState().createTower({
+            id: 'tower',
+            root: makeEmptyValue('value'),
+            position: { x: 0, y: 0 },
+        });
+        useWorkspaceHistoryStore.getState().init();
+
+        // Create a meaningful state difference from the initial snapshot.
+        useWorkspaceStore.getState().updateTowerPosition('tower', { x: 100, y: 0 });
+        useWorkspaceHistoryStore.getState().commit();
+
+        useWorkspaceScaleStore.getState().setLevel(MAX_SCALE_LEVEL);
+        useWorkspaceHistoryStore.getState().undo();
+    });
+
+    expect(positions()).toEqual([{ x: 0, y: 0 }]);
+    expect(levels()).toEqual([MAX_SCALE_LEVEL]);
+
+    act(() => {
+        useWorkspaceHistoryStore.getState().redo();
+    });
+
+    expect(positions()).toEqual([{ x: 100, y: 0 }]);
+    expect(levels()).toEqual([MAX_SCALE_LEVEL]);
     });
 
     it('redoes to next state', () => {

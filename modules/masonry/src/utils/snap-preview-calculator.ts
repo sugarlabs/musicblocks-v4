@@ -7,6 +7,8 @@ import { useBrickLayoutStore } from '@/stores/brick';
 import { resolveArgumentConnection } from '@/utils/argument-connect';
 import { resolveStatementConnection } from '@/utils/statement-connect';
 import { ActiveTargetMeta } from '@/stores/connection-preview';
+import { ValidationService, validationService } from '@/utils/validation/ValidationService';
+import { towerNodeToBlockNode } from '@/utils/validation/towerAdapter';
 
 import { SCALE_LEVEL_CONFIG } from '@/utils/constants';
 
@@ -19,6 +21,7 @@ import { SCALE_LEVEL_CONFIG } from '@/utils/constants';
 export function computeStatementPreview(
     connection: StatementConnection,
     store: ReturnType<typeof useWorkspaceStore.getState>,
+    validator: ValidationService = validationService,
 ): { isValid: boolean; snapPosition: Point } {
     const hostTower = store.towers[connection.hostTowerId];
     if (!hostTower) return { isValid: false, snapPosition: { x: 0, y: 0 } };
@@ -44,8 +47,12 @@ export function computeStatementPreview(
     // equal to the stroke width between the mathematical notch centres.
     const snapY = hy - dy + strokeWidthOffset;
 
+    const parentBlock = towerNodeToBlockNode(connection.parent);
+    const childBlock = towerNodeToBlockNode(connection.child);
+    const validation = validator.validateConnection(parentBlock, childBlock);
+
     return {
-        isValid: true,
+        isValid: validation.isValid,
         snapPosition: { x: snapX, y: snapY },
     };
 }
@@ -58,6 +65,7 @@ export function computeStatementPreview(
 export function computeArgumentPreview(
     connection: ArgumentConnection,
     store: ReturnType<typeof useWorkspaceStore.getState>,
+    validator: ValidationService = validationService,
 ): { isValid: boolean; snapPosition: Point } {
     const hostTower = store.towers[connection.hostTowerId];
     if (!hostTower) return { isValid: false, snapPosition: { x: 0, y: 0 } };
@@ -82,8 +90,16 @@ export function computeArgumentPreview(
     const snapX = hx - dx + strokeWidthOffset;
     const snapY = hy - dy;
 
+    const parentBlock = towerNodeToBlockNode(connection.parent);
+    const childBlock = towerNodeToBlockNode(connection.child);
+    const validation = validator.validateConnection(
+        parentBlock,
+        childBlock,
+        connection.slotIndex,
+    );
+
     return {
-        isValid: true,
+        isValid: validation.isValid,
         snapPosition: { x: snapX, y: snapY },
     };
 }
@@ -100,6 +116,7 @@ export function computeArgumentPreview(
 export function resolveCandidateConnection(
     draggedTowerId: string,
     store: ReturnType<typeof useWorkspaceStore.getState>,
+    validator: ValidationService = validationService,
 ): {
     target: ActiveTargetMeta;
     isValid: boolean;
@@ -120,7 +137,7 @@ export function resolveCandidateConnection(
     });
 
     if (statement !== null && (argument === null || statement.distance < argument.distance)) {
-        const preview = computeStatementPreview(statement, store);
+        const preview = computeStatementPreview(statement, store, validator);
         const parentCoords = useBrickLayoutStore.getState().coords[statement.parent.model.id] || {
             x: 0,
             y: 0,
@@ -145,7 +162,7 @@ export function resolveCandidateConnection(
     }
 
     if (argument !== null) {
-        const preview = computeArgumentPreview(argument, store);
+        const preview = computeArgumentPreview(argument, store, validator);
         const parentCoords = useBrickLayoutStore.getState().coords[argument.parent.model.id] || {
             x: 0,
             y: 0,

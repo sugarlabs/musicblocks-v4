@@ -458,22 +458,31 @@ export function migrateProject(
  * Maps every id in the payload to the id its rebuilt counterpart will carry.
  *
  * Runs ahead of reconstruction because a brick model's id is fixed at construction and readonly
- * afterwards. Keeping it a separate stage is what lets a future merge mode reuse the reconstruction
- * below untouched: merging is a different map, not a different rebuild.
+ * afterwards. Reminting reserves each new id alongside the caller's occupied ids.
  */
-export function resolveIds(project: ExportedProject, strategy: ImportIdStrategy): ImportIdMap {
-    const keep = strategy === 'preserve';
+export function resolveIds(
+    project: ExportedProject,
+    strategy: ImportIdStrategy,
+    occupied: Iterable<string> = [],
+): ImportIdMap {
+    const used = new Set(occupied);
+    if (strategy === 'remint') {
+        for (const id of Object.keys(project.nodes)) used.add(id);
+        for (const tower of project.towers) used.add(tower.id);
+    }
+    function resolve(id: string, prefix = ''): string {
+        if (strategy === 'preserve') return id;
+        const base = prefix + crypto.randomUUID();
+        let candidate = base;
+        let suffix = 1;
+        while (used.has(candidate)) candidate = base + '-' + suffix++;
+        used.add(candidate);
+        return candidate;
+    }
 
     return {
-        nodes: new Map(
-            Object.keys(project.nodes).map((id) => [id, keep ? id : crypto.randomUUID()]),
-        ),
-        towers: new Map(
-            project.towers.map((tower) => [
-                tower.id,
-                keep ? tower.id : `tower-${crypto.randomUUID()}`,
-            ]),
-        ),
+        nodes: new Map(Object.keys(project.nodes).map((id) => [id, resolve(id)])),
+        towers: new Map(project.towers.map(({ id }) => [id, resolve(id, 'tower-')])),
     };
 }
 

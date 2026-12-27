@@ -58,4 +58,45 @@ describe('SymAssignInstruction', () => {
         instruction3.execute(context);
         expect(context.valueStore.getValue('result3')).toBe(42);
     });
+
+    it('should evaluate unary abs, sqrt, and not with literal operands', () => {
+        const program = new IRProgram(new Map());
+        const context = new ExecutionContext(program);
+
+        new SymAssignInstruction('absResult', { op: 'abs', operand: -5 }).execute(context);
+        new SymAssignInstruction('sqrtResult', { op: 'sqrt', operand: 9 }).execute(context);
+        new SymAssignInstruction('notTrueResult', { op: 'not', operand: true }).execute(context);
+        new SymAssignInstruction('notFalseResult', { op: 'not', operand: false }).execute(context);
+
+        expect(context.valueStore.getValue('absResult')).toBe(5);
+        expect(context.valueStore.getValue('sqrtResult')).toBe(3);
+        expect(context.valueStore.getValue('notTrueResult')).toBe(false);
+        expect(context.valueStore.getValue('notFalseResult')).toBe(true);
+    });
+
+    it('should evaluate unary operations with variable operands from valueStore', () => {
+        const program = new IRProgram(new Map());
+        const context = new ExecutionContext(program);
+
+        context.valueStore.setValue('neg', -12);
+        context.valueStore.setValue('sq', 16);
+        context.valueStore.setValue('flag', 0);
+
+        new SymAssignInstruction('absVar', { op: 'abs', operand: 'neg' }).execute(context);
+        new SymAssignInstruction('sqrtVar', { op: 'sqrt', operand: 'sq' }).execute(context);
+        new SymAssignInstruction('notVar', { op: 'not', operand: 'flag' }).execute(context);
+
+        expect(context.valueStore.getValue('absVar')).toBe(12);
+        expect(context.valueStore.getValue('sqrtVar')).toBe(4);
+        expect(context.valueStore.getValue('notVar')).toBe(true);
+    });
+
+    it('should throw a clear error for an unknown unary operator', () => {
+        const program = new IRProgram(new Map());
+        const context = new ExecutionContext(program);
+
+        const instruction = new SymAssignInstruction('res', { op: 'negate', operand: 5 });
+
+        expect(() => instruction.execute(context)).toThrow('Unknown unary operation: negate');
+    });
 });

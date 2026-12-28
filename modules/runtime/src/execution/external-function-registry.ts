@@ -232,7 +232,7 @@ export class SingerFunctionRegistry implements IExternalFunctionRegistry {
             if (typeof value === 'boolean') {
                 record[field] = value;
             } else if (typeof value === 'number') {
-                record[field] = value !== 0;
+                record[field] = Number.isFinite(value) && value !== 0;
             } else if (typeof value === 'string') {
                 const normalized = value.trim().toLowerCase();
                 record[field] = normalized !== '' && normalized !== 'false' && normalized !== '0';

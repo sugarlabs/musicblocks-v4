@@ -738,6 +738,201 @@ describe('Workspace', () => {
     });
   });
 
+  it('zooms in when Ctrl + wheel has a negative deltaY', () => {
+    const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+    fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -100 });
+
+    expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL + 1);
+  });
+
+  it('zooms out when Ctrl + wheel has a positive deltaY', () => {
+    const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+    fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 100 });
+
+    expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL - 1);
+  });
+
+  it('does not zoom when wheel is used without Ctrl', () => {
+    const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+    fireEvent.wheel(canvas, { ctrlKey: false, deltaY: -100 });
+
+    expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL);
+  });
+
+  it('does not zoom when Ctrl + wheel has zero deltaY', () => {
+    const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+    fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 0 });
+
+    expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL);
+  });
+
+  it('prevents the default behavior for Ctrl + wheel', () => {
+    const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+    const event = new WheelEvent('wheel', {
+      ctrlKey: true,
+      deltaY: -20,
+      cancelable: true,
+    });
+
+    fireEvent(canvas, event);
+
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('removes the wheel event listener when Workspace unmounts', () => {
+    const { container, unmount } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+    const removeEventListener = vi.spyOn(canvas, 'removeEventListener');
+
+    unmount();
+
+    expect(removeEventListener).toHaveBeenCalledWith('wheel', expect.any(Function));
+  });
+
+  it('clears the pending wheel idle timer when Workspace unmounts', () => {
+    vi.useFakeTimers();
+    let unmountWorkspace: (() => void) | undefined;
+
+    try {
+      const { container, unmount } = render(<Workspace config={{ palette: paletteConfig }} />);
+      unmountWorkspace = unmount;
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+      const timerCountBeforeWheel = vi.getTimerCount();
+
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+
+      expect(vi.getTimerCount()).toBe(timerCountBeforeWheel + 1);
+
+      unmountWorkspace();
+      unmountWorkspace = undefined;
+
+      expect(vi.getTimerCount()).toBe(timerCountBeforeWheel);
+    } finally {
+      unmountWorkspace?.();
+      vi.useRealTimers();
+    }
+  });
+
+  it('removes the exact wheel event handler registered on the canvas', () => {
+    const addEventListener = vi.spyOn(HTMLDivElement.prototype, 'addEventListener');
+    const removeEventListener = vi.spyOn(HTMLDivElement.prototype, 'removeEventListener');
+    const { container, unmount } = render(<Workspace config={{ palette: paletteConfig }} />);
+    const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+    const wheelListenerCallIndex = addEventListener.mock.calls.findIndex(
+      (args, index) => addEventListener.mock.contexts[index] === canvas && args[0] === 'wheel',
+    );
+
+    expect(wheelListenerCallIndex).toBeGreaterThanOrEqual(0);
+
+    const wheelHandler = addEventListener.mock.calls[wheelListenerCallIndex][1];
+    unmount();
+
+    expect(removeEventListener).toHaveBeenCalledWith('wheel', wheelHandler);
+  });
+
+  describe('Ctrl + wheel accumulator', () => {
+    it('combines small negative deltas into exactly one zoom-in', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL + 1);
+    });
+
+    it('combines small positive deltas into exactly one zoom-out', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL - 1);
+    });
+
+    it('resets the previous accumulated delta when the direction changes', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -30 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 30 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL - 1);
+    });
+
+    it('resets partial accumulation when an ordinary wheel event interrupts it', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -30 });
+      fireEvent.wheel(canvas, { ctrlKey: false, deltaY: 20 });
+      fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -30 });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL);
+    });
+
+    it('normalizes line-mode deltaY before checking the threshold', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      fireEvent.wheel(canvas, {
+        ctrlKey: true,
+        deltaY: -4,
+        deltaMode: WheelEvent.DOM_DELTA_LINE,
+      });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL + 1);
+    });
+
+    it('normalizes page-mode deltaY using the canvas height', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+      Object.defineProperty(canvas, 'clientHeight', { configurable: true, value: 100 });
+
+      fireEvent.wheel(canvas, {
+        ctrlKey: true,
+        deltaY: -1,
+        deltaMode: WheelEvent.DOM_DELTA_PAGE,
+      });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL + 1);
+    });
+
+    it('resets partial accumulation after 150ms of idle time', () => {
+      vi.useFakeTimers();
+      const { container, unmount } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      try {
+        fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -30 });
+        act(() => {
+          vi.advanceTimersByTime(151);
+        });
+        fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -30 });
+
+        expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL);
+      } finally {
+        unmount();
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('folded bricks', () => {
     it('renders both bricks of a nesting tower while the cavity is open', () => {
       const tower = makeNestingTower('t1');

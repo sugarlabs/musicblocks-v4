@@ -16,6 +16,7 @@ import { useTowerLayout } from '@/hooks/useTowerLayout';
 import { useWorkspaceScale } from '@/hooks/useWorkspaceScale';
 import { cn } from '@/lib/utils';
 import { useBrickLayoutStore } from '@/stores/brick';
+import { useWorkspaceScaleStore } from '@/stores/scale';
 import { findNodeAndTower, useWorkspaceStore } from '@/stores/workspace';
 import { discardTower } from '@/utils/towerDiscard';
 import { listVisibleNodes } from '@/utils/tower-traversal';
@@ -38,6 +39,9 @@ function TowerLayoutEngine({ root, origin }: { root: TowerNode; origin: Point })
   useTowerLayout(root, origin);
   return null;
 }
+
+const PINCH_ZOOM_THRESHOLD = 50;
+const PINCH_ZOOM_IDLE_TIMEOUT_MS = 150;
 
 /**
  * The program builder: the palette on the left and the canvas the towers are built on, with the
@@ -171,6 +175,9 @@ export function Workspace({ config }: WorkspaceViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
+  const accumulatedDelta = useRef(0);
+  const previousDirection = useRef<number | null>(null);
+  const idleTimer = useRef<number | null>(null);
 
   const { handleKeyDown } = useCanvasKeyboardNav(canvasRef);
 
@@ -222,6 +229,75 @@ export function Workspace({ config }: WorkspaceViewProps) {
         });
       },
     );
+  }, []);
+
+  // Handle Ctrl + wheel on the workspace canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const resetAccumulator = () => {
+      accumulatedDelta.current = 0;
+      previousDirection.current = null;
+
+      if (idleTimer.current !== null) {
+        window.clearTimeout(idleTimer.current);
+        idleTimer.current = null;
+      }
+    };
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) {
+        resetAccumulator();
+        return;
+      }
+
+      event.preventDefault();
+
+      let normalizedDelta = event.deltaY;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        normalizedDelta *= 16;
+      } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+        normalizedDelta *= canvas.clientHeight;
+      }
+
+      if (normalizedDelta === 0) return;
+
+      const direction = Math.sign(normalizedDelta);
+      if (previousDirection.current !== null && previousDirection.current !== direction) {
+        accumulatedDelta.current = 0;
+      }
+
+      previousDirection.current = direction;
+      accumulatedDelta.current += normalizedDelta;
+
+      if (Math.abs(accumulatedDelta.current) >= PINCH_ZOOM_THRESHOLD) {
+        if (direction < 0) {
+          useWorkspaceScaleStore.getState().zoomIn();
+        } else {
+          useWorkspaceScaleStore.getState().zoomOut();
+        }
+        accumulatedDelta.current = 0;
+      }
+
+      if (idleTimer.current !== null) {
+        window.clearTimeout(idleTimer.current);
+      }
+      idleTimer.current = window.setTimeout(() => {
+        accumulatedDelta.current = 0;
+        previousDirection.current = null;
+        idleTimer.current = null;
+      }, PINCH_ZOOM_IDLE_TIMEOUT_MS);
+    };
+
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', handleWheel);
+      if (idleTimer.current !== null) {
+        window.clearTimeout(idleTimer.current);
+        idleTimer.current = null;
+      }
+    };
   }, []);
 
   // Clears the selection when a press lands on the empty background itself; the canvas and the

@@ -136,7 +136,7 @@ export type ExportedNode = ExportedValueNode | ExportedExpressionNode | Exported
  * model. `preserve` keeps the payload's ids, which is what makes an export → import → export
  * round trip comparable field for field; it is only safe when nothing else occupies the workspace.
  *
- * A future merge mode is a third strategy here, and needs no change to the graph reconstruction.
+ * Merging uses `remint` with the occupied workspace ids reserved.
  */
 export type ImportIdStrategy = 'preserve' | 'remint';
 

@@ -6,6 +6,7 @@
 
 import * as Tone from 'tone';
 
+import { injected } from '../..';
 import SynthUtils from '../synthUtils';
 
 vi.mock('tone', async (importOriginal) => {
@@ -14,6 +15,18 @@ vi.mock('tone', async (importOriginal) => {
         ...tone,
         Synth: class {
             toDestination() {
+                return this;
+            }
+        },
+        PolySynth: class {
+            toDestination() {
+                return this;
+            }
+        },
+        Sampler: class {
+            connected = false;
+            toDestination() {
+                this.connected = true;
                 return this;
             }
         },
@@ -32,5 +45,20 @@ describe('SynthUtils', () => {
         synthUtils.setVolume('test synth', 50);
 
         expect(synth.volume.value).toBe(Tone.gainToDb(0.5));
+    });
+
+    test('connects every default sample synth to the output', () => {
+        const asset = { type: 'audio/wave', data: '', meta: { centerNote: 'c4' } } as const;
+        injected.assets = {
+            'audio.piano': asset,
+            'audio.guitar': asset,
+            'audio.snare': asset,
+        };
+
+        const synthUtils = new SynthUtils();
+
+        for (const name of ['piano', 'guitar', 'snare']) {
+            expect(synthUtils.getSamplerSynth(name)).toMatchObject({ connected: true });
+        }
     });
 });

@@ -112,7 +112,7 @@ export default class SynthUtils implements ISynthUtils {
             sampleName,
             new Tone.Sampler({
                 [_pitch]: this.samples[sampleName]['data'],
-            }),
+            }).toDestination(),
         );
     }
 

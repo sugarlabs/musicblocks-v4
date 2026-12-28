@@ -201,9 +201,9 @@ jobs:
               return;
             }
 
-            // Sub-issues can only be claimed via an open parent or by its assignee.
-            if (issue.parent && issue.parent.state === 'OPEN') {
-              const parentAssignees = logins(issue.parent);
+            // Sub-issues can only be claimed via an open parent or by the parent's assignee.
+            const parentAssignees = issue.parent ? logins(issue.parent) : [];
+            if (issue.parent && (issue.parent.state === 'OPEN' || parentAssignees.length > 0)) {
               if (parentAssignees.length === 0) {
                 await reply(
                   `Sub-issues cannot be claimed on their own. Please comment \`/assign\` on parent issue #${issue.parent.number} instead.`,

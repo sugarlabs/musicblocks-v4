@@ -128,4 +128,32 @@ describe('SingerFunctionRegistry', () => {
         expect(() => r.executeFunction('playNote', ['a', 0.25], music)).not.toThrow();
         expect(music).toEqual(defaultMusicContext());
     });
+it('normalizes boolean coercion for strings and numbers in context setters', () => {
+        const r = new SingerFunctionRegistry();
+        const music = defaultMusicContext();
+        r.executeFunction('declareContext_movableDo', ['false'], music);
+        expect(music.movableDo).toBe(false);
+        r.executeFunction('declareContext_movableDo', ['0'], music);
+        expect(music.movableDo).toBe(false);
+        r.executeFunction('declareContext_movableDo', ['true'], music);
+        expect(music.movableDo).toBe(true);
+        r.executeFunction('declareContext_movableDo', [0], music);
+        expect(music.movableDo).toBe(false);
+        r.executeFunction('declareContext_movableDo', [1], music);
+        expect(music.movableDo).toBe(true);
+    });
+it('normalizes boolean coercion for strings and numbers in context setters', () => {
+        const r = new SingerFunctionRegistry();
+        const music = defaultMusicContext();
+        r.executeFunction('declareContext_movableDo', ['false'], music);
+        expect(music.movableDo).toBe(false);
+        r.executeFunction('declareContext_movableDo', ['0'], music);
+        expect(music.movableDo).toBe(false);
+        r.executeFunction('declareContext_movableDo', ['true'], music);
+        expect(music.movableDo).toBe(true);
+        r.executeFunction('declareContext_movableDo', [0], music);
+        expect(music.movableDo).toBe(false);
+        r.executeFunction('declareContext_movableDo', [1], music);
+        expect(music.movableDo).toBe(true);
+    });
 });

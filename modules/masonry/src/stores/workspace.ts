@@ -9,6 +9,7 @@ import type {
 } from '@/@types/workspace.types';
 import type { TowerNode, TowerStatementNode } from '@/@types/tower.types';
 import { QuadtreeCollisionSpace } from '@/utils/collision';
+import { makeTowerId } from '@/utils/ids';
 import { extractArgumentConnectors } from '@/utils/argument-collision';
 import { extractStatementConnectors } from '@/utils/statement-collision';
 import {
@@ -30,11 +31,6 @@ export const EXTRACTED_TOWER_MARGIN_X = 40;
 
 /** Default horizontal offset for placing extracted tower beside its old one. */
 export const EXTRACTED_TOWER_OFFSET_X = 60;
-
-/** Generates a fresh unique tower identifier. */
-function makeTowerId(): string {
-    return `tower-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-}
 
 type StatementConnection = {
     parent: TowerStatementNode;
@@ -478,7 +474,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
                 if (!target) return state;
 
-                // Sever the link from the parent to the target node
+                // Allocate before mutating live links so a failed allocation leaves the tower intact.
+                newTowerId = makeTowerId();
 
                 if (foundPrev) {
                     foundPrev.next = null;
@@ -495,7 +492,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                     target.parent = null;
                 }
 
-                newTowerId = makeTowerId();
                 const newTower: TowerState = {
                     id: newTowerId,
                     position,
@@ -565,13 +561,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                     sourceTower.root,
                     extractedIds,
                 );
-                // Reset positioned flags for the extracted bricks in layout store to prevent stale flashes
-                useBrickLayoutStore
-                    .getState()
-                    .setPositioned(Object.fromEntries(extractedIds.map((id) => [id, false])));
-
                 const id = get().detachBrickToNewTower(sourceTower.id, brickId, newPos);
                 if (id) {
+                    // A failed detach leaves the original tower in place, with no new layout pass.
+                    useBrickLayoutStore
+                        .getState()
+                        .setPositioned(
+                            Object.fromEntries(extractedIds.map((brickId) => [brickId, false])),
+                        );
                     syncTowerConnectors(sourceTower.id);
                     syncTowerConnectors(id);
                 }
@@ -596,6 +593,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             set((state) => {
                 const tower = state.towers[sourceTower.id];
                 if (!tower) return state;
+
+                // Allocate before splicing, but only publish the ID if extraction succeeds.
+                const allocatedId = makeTowerId();
 
                 // An unfolded cavity is promoted into the source gap before the target's outer
                 // next chain. Folded contents stay attached to the extracted brick.
@@ -655,7 +655,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
                 // Build new tower beside the original tower using safe placement
                 extractedIds = getExtractedSubtreeNodeIds(target);
-                newTowerId = makeTowerId();
+                newTowerId = allocatedId;
                 const remainingRoot = isRoot ? newSourceRoot : tower.root;
                 const newTowerPosition = calculateExtractedTowerPosition(
                     tower,

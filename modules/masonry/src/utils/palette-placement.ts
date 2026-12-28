@@ -4,6 +4,7 @@ import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { useWorkspaceScaleStore } from '@/stores/scale';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { createBrickModel, wrapAsRootNode } from '@/utils/brick-model-factory';
+import { makeTowerId } from '@/utils/ids';
 import { tryConnect } from '@/hooks/useBrickMove';
 
 /**
@@ -155,7 +156,7 @@ export function placeBrickFromPalette(
         scaleLevel,
     });
 
-    const towerId = crypto.randomUUID();
+    const towerId = makeTowerId();
     const root = wrapAsRootNode(model);
 
     useWorkspaceStore.getState().createTower({

@@ -1,9 +1,8 @@
 import type { TowerNode } from '@/@types/tower.types';
 import type { StatementConnectorMeta } from '@/@types/workspace.types';
 import type { CollisionObject } from './collision';
+import { makeCollisionId } from './ids';
 import { listVisibleNodes } from './tower-traversal';
-
-let nextCollisionId = 1;
 
 /**
  * Extracts statement connection points (notches) from every visible Statement brick in a tower — the `prev`
@@ -54,7 +53,7 @@ export function extractStatementConnectors(
         for (const { type, bounds } of notches) {
             if (!bounds) continue;
 
-            const id = nextCollisionId++;
+            const id = makeCollisionId();
             results.push({
                 object: { id, x: absX + bounds.x, y: absY + bounds.y, w: bounds.w, h: bounds.h },
                 meta: { id, towerId, brickId, type },

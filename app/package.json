@@ -16,7 +16,7 @@
     "deploy": "gh-pages -d dist",
     "storybook": "storybook dev -p 6006 --no-open",
     "check": "tsc",
-    "lint": "eslint src"
+    "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {
     "@sugarlabs/mb4-assets": "*",

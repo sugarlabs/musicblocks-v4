@@ -409,8 +409,9 @@ describe('importProject', () => {
 
     describe('id resolution', () => {
         it('reserves occupied and newly allocated ids even when UUIDs repeat', () => {
-            const project = payloadOf(statementTreeWithNesting, makeEmptyValue('separate'));
             const uuid = '00000000-0000-4000-8000-000000000000';
+            const payloadNodeId = `${uuid}-1`;
+            const project = payloadOf(statementTreeWithNesting, makeEmptyValue(payloadNodeId));
             project.towers[0].id = 'tower-' + uuid + '-1';
             const occupied = new Set([uuid, 'tower-' + uuid]);
             const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid);
@@ -419,6 +420,7 @@ describe('importProject', () => {
                 const minted = [...ids.nodes.values(), ...ids.towers.values()];
                 expect(new Set(minted).size).toBe(minted.length);
                 expect(minted.some((id) => occupied.has(id))).toBe(false);
+                expect(minted).not.toContain(payloadNodeId);
                 expect(minted).not.toContain(project.towers[0].id);
                 expect(occupied.size).toBe(2);
 

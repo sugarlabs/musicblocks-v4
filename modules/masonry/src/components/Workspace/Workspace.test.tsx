@@ -841,25 +841,37 @@ describe('Workspace', () => {
 
   describe('Ctrl + wheel accumulator', () => {
     it('combines small negative deltas into exactly one zoom-in', () => {
+      const zoomIn = vi.spyOn(useWorkspaceScaleStore.getState(), 'zoomIn');
       const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
       const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
 
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+      expect(zoomIn).toHaveBeenCalledTimes(0);
+
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+      expect(zoomIn).toHaveBeenCalledTimes(1);
+
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: -20 });
+      expect(zoomIn).toHaveBeenCalledTimes(1);
 
       expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL + 1);
     });
 
     it('combines small positive deltas into exactly one zoom-out', () => {
+      const zoomOut = vi.spyOn(useWorkspaceScaleStore.getState(), 'zoomOut');
       const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
       const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
 
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+      expect(zoomOut).toHaveBeenCalledTimes(0);
+
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+      expect(zoomOut).toHaveBeenCalledTimes(1);
+
       fireEvent.wheel(canvas, { ctrlKey: true, deltaY: 20 });
+      expect(zoomOut).toHaveBeenCalledTimes(1);
 
       expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL - 1);
     });
@@ -892,11 +904,24 @@ describe('Workspace', () => {
 
       fireEvent.wheel(canvas, {
         ctrlKey: true,
-        deltaY: -4,
+        deltaY: -3,
         deltaMode: WheelEvent.DOM_DELTA_LINE,
       });
 
       expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL + 1);
+    });
+
+    it('normalizes positive line-mode deltaY before checking the threshold', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const canvas = container.querySelector('[data-testid="workspace-canvas"]') as HTMLElement;
+
+      fireEvent.wheel(canvas, {
+        ctrlKey: true,
+        deltaY: 3,
+        deltaMode: WheelEvent.DOM_DELTA_LINE,
+      });
+
+      expect(useWorkspaceScaleStore.getState().level).toBe(DEFAULT_SCALE_LEVEL - 1);
     });
 
     it('normalizes page-mode deltaY using the canvas height', () => {

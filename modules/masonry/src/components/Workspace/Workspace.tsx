@@ -40,7 +40,7 @@ function TowerLayoutEngine({ root, origin }: { root: TowerNode; origin: Point })
   return null;
 }
 
-const PINCH_ZOOM_THRESHOLD = 50;
+const PINCH_ZOOM_THRESHOLD = 48;
 const PINCH_ZOOM_IDLE_TIMEOUT_MS = 150;
 
 /**

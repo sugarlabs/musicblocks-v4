@@ -203,7 +203,7 @@ describe('Compiler', () => {
     it('should compile custom functions with proper names', () => {
         const customFunction = new CustomFunctionDeclaration(
             new IdentifierExpression('myCustomFunction'),
-            [],
+            [new IdentifierExpression('x')],
             new Block([new FunctionCallStatement(new IdentifierExpression('doSomething'), [])]),
         );
 
@@ -212,6 +212,7 @@ describe('Compiler', () => {
 
         expect(irProgram.functions.size).toBe(1);
         expect(irProgram.functions.has('myCustomFunction')).toBe(true);
+        expect(irProgram.functions.get('myCustomFunction')?.parameterNames).toEqual(['x']);
     });
 
     it('should compile iteration loops with proper control flow', () => {

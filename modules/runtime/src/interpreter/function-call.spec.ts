@@ -4,6 +4,7 @@ import { IRProgram } from './ir-program';
 import { IRFunction } from './ir-function';
 import { IRBasicBlock } from './ir-basic-block';
 import { CallInstruction } from './instructions/call-instruction';
+import { SymQueryInstruction } from './instructions/sym-query-instruction';
 
 describe('Function Call Integration Tests', () => {
     it('should execute function calls and returns correctly', () => {
@@ -138,5 +139,38 @@ describe('Function Call Integration Tests', () => {
         expect(consoleSpy).toHaveBeenNthCalledWith(5, 'Call: End with args: []');
 
         consoleSpy.mockRestore();
+    });
+
+    it('restores a caller parameter after a nested call reuses its name', () => {
+        const functions = new Map([
+            [
+                'main',
+                new IRFunction('main', [
+                    new IRBasicBlock('entry', [new CallInstruction('outer', ['42'])]),
+                ]),
+            ],
+            [
+                'outer',
+                new IRFunction(
+                    'outer',
+                    [
+                        new IRBasicBlock('entry', [
+                            new CallInstruction('inner', ['7']),
+                            new SymQueryInstruction('x', 'result'),
+                        ]),
+                    ],
+                    ['x'],
+                ),
+            ],
+            ['inner', new IRFunction('inner', [new IRBasicBlock('entry', [])], ['x'])],
+        ]);
+        const interpreter = new IRInterpreter();
+        interpreter.load(new IRProgram(functions));
+
+        interpreter.run();
+
+        const context = interpreter.getContext()!;
+        expect(context.valueStore.getValue('result')).toBe(42);
+        expect(context.valueStore.hasValue('x')).toBe(false);
     });
 });

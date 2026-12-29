@@ -15,5 +15,9 @@ export class StackFrame {
             blockLabel: string;
             instructionIndex: number;
         },
+        public previousParameterValues: Map<
+            string,
+            { hadValue: boolean; value: unknown }
+        > = new Map(),
     ) {}
 }

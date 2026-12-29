@@ -5,6 +5,7 @@ import { IRProgram } from '../ir-program';
 import { IRFunction } from '../ir-function';
 import { IRBasicBlock } from '../ir-basic-block';
 import { SymDeclareInstruction } from './sym-declare-instruction';
+import { SymQueryInstruction } from './sym-query-instruction';
 
 describe('CallInstruction', () => {
     describe('Host Function Calls', () => {
@@ -98,17 +99,19 @@ describe('CallInstruction', () => {
 
         it('should pass parameters for function calls', () => {
             const functions = new Map();
-            const targetFunction = new IRFunction('testFunc', [
-                new IRBasicBlock('entry', [new SymDeclareInstruction('param1')]),
-            ]);
+            const targetFunction = new IRFunction(
+                'testFunc',
+                [new IRBasicBlock('entry', [new SymDeclareInstruction('localVar')])],
+                ['param1', 'param2', 'param3'],
+            );
             functions.set('testFunc', targetFunction);
 
-            const instruction = new CallInstruction('testFunc', ['42', 'myVar']);
+            const instruction = new CallInstruction('testFunc', ['42', 'myVar', 'hello']);
             const program = new IRProgram(functions);
             const context = new ExecutionContext(program);
 
             // Set a variable value
-            context.valueStore.setValue('myVar', 'hello');
+            context.valueStore.setValue('myVar', 'from variable');
 
             // Set initial state
             context.instructionPointer.functionName = 'main';
@@ -120,6 +123,27 @@ describe('CallInstruction', () => {
             // Check that stack frame was created
             expect(context.callStack.length).toBe(1);
             expect(context.callStack[0].functionName).toBe('testFunc');
+            expect(context.callStack[0].localScope.lookup('param1')).not.toBeNull();
+            expect(context.callStack[0].localScope.lookup('param2')).not.toBeNull();
+            expect(context.callStack[0].localScope.lookup('param3')).not.toBeNull();
+
+            new SymQueryInstruction('param1', 'result').execute(context);
+            expect(context.valueStore.getValue('result')).toBe(42);
+            new SymQueryInstruction('param2', 'result').execute(context);
+            expect(context.valueStore.getValue('result')).toBe('from variable');
+            new SymQueryInstruction('param3', 'result').execute(context);
+            expect(context.valueStore.getValue('result')).toBe('hello');
+        });
+
+        it('should reject a call with the wrong number of arguments', () => {
+            const targetFunction = new IRFunction('testFunc', [], ['param1']);
+            const program = new IRProgram(new Map([['testFunc', targetFunction]]));
+            const context = new ExecutionContext(program);
+
+            expect(() => new CallInstruction('testFunc', []).execute(context)).toThrow(
+                "Function 'testFunc' expects 1 argument(s), but received 0",
+            );
+            expect(context.callStack).toHaveLength(0);
         });
     });
 

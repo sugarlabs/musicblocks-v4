@@ -2,6 +2,7 @@ import { IRInstruction } from './ir-instruction';
 import { ExecutionContext } from '../execution-context';
 import { StackFrame } from '../stack-frame';
 import { SymbolTable } from '../../execution/scope/symbol-table';
+import { DataType, SymbolType } from '../../@types/symbol-types';
 
 /**
  * CallInstruction handles function calls in the IR interpreter.
@@ -65,6 +66,18 @@ export class CallInstruction extends IRInstruction {
     }
 
     private executeUserFunction(context: ExecutionContext): void {
+        const targetFunction = context.program.functions.get(this.functionName)!;
+        const parameterNames = targetFunction.parameterNames;
+        if (this.parameters.length !== parameterNames.length) {
+            throw new Error(
+                `Function '${this.functionName}' expects ${parameterNames.length} argument(s), ` +
+                    `but received ${this.parameters.length}`,
+            );
+        }
+        if (new Set(parameterNames).size !== parameterNames.length) {
+            throw new Error(`Function '${this.functionName}' has duplicate parameter names`);
+        }
+
         const parameterValues: unknown[] = [];
         for (const param of this.parameters) {
             if (typeof param === 'number' || typeof param === 'boolean') {
@@ -73,8 +86,11 @@ export class CallInstruction extends IRInstruction {
                 if (this.isLiteral(param)) {
                     parameterValues.push(this.parseLiteral(param));
                 } else {
-                    const value = context.valueStore.getValue(param);
-                    parameterValues.push(value);
+                    parameterValues.push(
+                        context.valueStore.hasValue(param)
+                            ? context.valueStore.getValue(param)
+                            : param,
+                    );
                 }
             } else {
                 parameterValues.push(param);
@@ -84,6 +100,18 @@ export class CallInstruction extends IRInstruction {
         // Create a new local scope for the function
         const _parentScope = context.getCurrentSymbolTable();
         const localScope = new SymbolTable();
+        const previousParameterValues = new Map<string, { hadValue: boolean; value: unknown }>();
+        for (const [index, parameterName] of parameterNames.entries()) {
+            const hadValue = context.valueStore.hasValue(parameterName);
+            previousParameterValues.set(parameterName, {
+                hadValue,
+                value: hadValue ? context.valueStore.getValue(parameterName) : undefined,
+            });
+            localScope.declare(parameterName, SymbolType.PARAMETER, DataType.ANY, {
+                isMutable: true,
+            });
+            context.valueStore.setValue(parameterName, parameterValues[index]);
+        }
 
         // Create return address (current instruction pointer, will be advanced by handleEndOfFunction)
         const returnAddress = {
@@ -93,7 +121,12 @@ export class CallInstruction extends IRInstruction {
         };
 
         // Create new stack frame
-        const stackFrame = new StackFrame(this.functionName, localScope, returnAddress);
+        const stackFrame = new StackFrame(
+            this.functionName,
+            localScope,
+            returnAddress,
+            previousParameterValues,
+        );
 
         // Push the new frame onto the call stack
         context.callStack.push(stackFrame);

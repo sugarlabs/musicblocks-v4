@@ -148,6 +148,13 @@ export class IRInterpreter {
         }
 
         const completedFrame = this.context.callStack.pop()!;
+        for (const [name, previous] of completedFrame.previousParameterValues) {
+            if (previous.hadValue) {
+                this.context.valueStore.setValue(name, previous.value);
+            } else {
+                this.context.valueStore.deleteValue(name);
+            }
+        }
 
         this.context.instructionPointer.functionName = completedFrame.returnAddress.functionName;
         this.context.instructionPointer.blockLabel = completedFrame.returnAddress.blockLabel;

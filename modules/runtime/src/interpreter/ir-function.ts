@@ -8,5 +8,6 @@ export class IRFunction {
     constructor(
         public name: string,
         public blocks: IRBasicBlock[],
+        public parameterNames: readonly string[] = [],
     ) {}
 }

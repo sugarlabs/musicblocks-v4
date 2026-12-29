@@ -164,6 +164,11 @@ export class SimpleValueStore {
         return this.values.has(name);
     }
 
+    /** Removes a value when a call frame restores an originally absent parameter. */
+    deleteValue(name: string): void {
+        this.values.delete(name);
+    }
+
     clear(): void {
         this.values.clear();
     }

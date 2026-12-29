@@ -149,7 +149,11 @@ export class Parser {
         }
 
         const blocks = this.blockManager.getAllBlocks();
-        return new IRFunction(this.context.currentFunction, blocks);
+        const parameterNames =
+            functionNode.type === 'CustomFunctionDeclaration'
+                ? (functionNode as CustomFunctionDeclaration).params.map((param) => param.name)
+                : [];
+        return new IRFunction(this.context.currentFunction, blocks, parameterNames);
     }
 
     private parseNode(node: ASTNodeBase): void {

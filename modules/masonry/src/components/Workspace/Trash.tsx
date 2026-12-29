@@ -34,10 +34,16 @@ export function Trash() {
     // bottom right corner, so a canvas resize moves it without ever changing its own size.
     const observer = new ResizeObserver(measure);
     observer.observe(canvas);
+    // Re-measure when an ancestor scrolls or the window resizes, since either can move the canvas
+    // in the viewport without changing its own size (getBoundingClientRect is viewport-relative).
+    window.addEventListener('scroll', measure, { capture: true, passive: true });
+    window.addEventListener('resize', measure);
     measure();
 
     return () => {
       observer.disconnect();
+      window.removeEventListener('scroll', measure, true);
+      window.removeEventListener('resize', measure);
       setBounds(null);
     };
   }, []);

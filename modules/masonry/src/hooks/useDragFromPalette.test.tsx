@@ -14,6 +14,7 @@ import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 
 import { clientToLocalPoint, useDragFromPalette } from './useDragFromPalette';
+import { useTrashStore } from '@/stores/trash';
 
 // -------------------------------------------------------------------------------------------------
 
@@ -112,6 +113,7 @@ afterEach(() => {
   draggable.mockClear();
   useWorkspaceStore.setState({ towers: {} });
   useWorkspaceViewportStore.setState({ offset: { x: 0, y: 0 } });
+  useTrashStore.getState().setBounds(null);
 });
 
 // -------------------------------------------------------------------------------------------------
@@ -225,5 +227,26 @@ describe('useDragFromPalette drop placement', () => {
     dragSlotTo(slot, { x: 40, y: 0 }, { x: 320, y: 250 });
 
     expect(droppedTowers()).toHaveLength(0);
+  });
+
+  it('discards a drop released over the trash button', () => {
+    const { slot } = mountPaletteDrag();
+    useTrashStore.getState().setBounds({ x: 450, y: 200, w: 100, h: 100 });
+    dragSlotTo(slot, { x: 0, y: 0 }, { x: 500, y: 250 });
+    expect(droppedTowers()).toHaveLength(0);
+  });
+
+  it('highlights the trash while the pointer is over it and clears it on drop', () => {
+    const { slot } = mountPaletteDrag();
+    useTrashStore.getState().setBounds({ x: 450, y: 200, w: 100, h: 100 });
+    const { start, move, end } = dragListeners();
+
+    start({ target: slot, clientX0: 10, clientY0: 10 });
+    move({ dx: 1, dy: 1, clientX: 500, clientY: 250 });
+    expect(useTrashStore.getState().isHovered).toBe(true);
+
+    // Released outside the trash, with no last move to clear the highlight first.
+    end({ clientX: 800, clientY: 600 });
+    expect(useTrashStore.getState().isHovered).toBe(false);
   });
 });

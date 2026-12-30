@@ -9,12 +9,14 @@ import type { PaletteBrickConfig } from '@/@types/palette.types';
 
 import { usePaletteDragStore } from '@/stores/palette';
 import { useWorkspaceScaleStore } from '@/stores/scale';
+import { useTrashStore } from '@/stores/trash';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { createBrickModel, wrapAsRootNode } from '@/utils/brick-model-factory';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { resolveCandidateConnection } from '@/utils/snap-preview-calculator';
 import { tryConnect } from '@/hooks/useBrickMove';
+import { isPointInsideBounds } from '@/utils/geometry';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -150,6 +152,19 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                         event.clientY >= canvasRect.top &&
                         event.clientY <= canvasRect.bottom;
 
+                    const { bounds, setHovered } = useTrashStore.getState();
+                    const overTrash = isPointInsideBounds(
+                        { x: event.clientX, y: event.clientY },
+                        bounds,
+                    );
+                    setHovered(overTrash);
+                    // Don't show a snap preview of the block dropped on the trash,
+                    // as it is discarded and won't connect at all.
+                    if (overTrash) {
+                        useConnectionPreviewStore.getState().clearPreviewTarget();
+                        return;
+                    }
+
                     // While bricks are hidden, no snap preview should reference them — that would
                     // reveal a hidden brick's connection point through the highlight alone.
                     if (isInsideCanvas && !useWorkspaceStore.getState().areBricksHidden) {
@@ -201,6 +216,7 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                     // Ghost goes away on drop and cancel alike.
                     if (ghostRef.current) ghostRef.current.style.display = 'none';
                     endDrag(wasMoved);
+                    useTrashStore.getState().setHovered(false);
 
                     const canvas = canvasRef.current;
                     if (!drag || !canvas) return;
@@ -213,6 +229,12 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
                         event.clientY >= canvasRect.top &&
                         event.clientY <= canvasRect.bottom;
                     if (!isInsideCanvas) return;
+
+                    const { bounds } = useTrashStore.getState();
+                    // The block is not on the canvas, so returning is enough to get it discarded.
+                    if (isPointInsideBounds({ x: event.clientX, y: event.clientY }, bounds)) {
+                        return;
+                    }
 
                     // A brand-new model instance per drop — never reuse the palette entry's id.
                     // The level is read here rather than closed over, since these listeners bind

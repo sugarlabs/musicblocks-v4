@@ -244,8 +244,6 @@ describe('useDragFromPalette drop placement', () => {
     start({ target: slot, clientX0: 10, clientY0: 10 });
     move({ dx: 1, dy: 1, clientX: 500, clientY: 250 });
     expect(useTrashStore.getState().isHovered).toBe(true);
-
-    // Released outside the trash, with no last move to clear the highlight first.
     end({ clientX: 800, clientY: 600 });
     expect(useTrashStore.getState().isHovered).toBe(false);
   });

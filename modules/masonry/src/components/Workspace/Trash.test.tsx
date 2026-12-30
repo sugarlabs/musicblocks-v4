@@ -1,8 +1,22 @@
 import { act, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Trash } from './Trash';
 import { useTrashStore } from '@/stores/trash';
+
+function domRect(x: number, y: number, w: number, h: number): DOMRect {
+  return {
+    x,
+    y,
+    left: x,
+    top: y,
+    width: w,
+    height: h,
+    right: x + w,
+    bottom: y + h,
+    toJSON: () => ({}),
+  };
+}
 
 describe('Trash', () => {
   beforeEach(() => {
@@ -40,5 +54,34 @@ describe('Trash', () => {
       useTrashStore.setState({ isHovered: false });
     });
     expect(liveRegion.textContent).toBe('');
+  });
+
+  it('updates bounds on window resize and ancestor scroll, and stops after unmount', () => {
+    const { unmount } = render(<Trash />);
+    const el = screen.getByTestId('workspace-trash');
+    let current = domRect(100, 200, 56, 56);
+    vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => current);
+
+    act(() => {
+      current = domRect(120, 240, 56, 56);
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(useTrashStore.getState().bounds).toEqual({ x: 120, y: 240, w: 56, h: 56 });
+
+    act(() => {
+      current = domRect(120, 80, 56, 56);
+      document.dispatchEvent(new Event('scroll'));
+    });
+    expect(useTrashStore.getState().bounds).toEqual({ x: 120, y: 80, w: 56, h: 56 });
+
+    unmount();
+    expect(useTrashStore.getState().bounds).toBeNull();
+
+    act(() => {
+      current = domRect(300, 400, 56, 56);
+      window.dispatchEvent(new Event('resize'));
+      document.dispatchEvent(new Event('scroll'));
+    });
+    expect(useTrashStore.getState().bounds).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { PaletteViewProps } from '@/@types/palette.types';
 
@@ -39,8 +39,15 @@ const CATEGORY_FLASH_MS = 600;
  *
  * `collapsed` folds it down to a thin rail of the classification icons alone. Picking one opens the
  * palette on that classification through `onExpand`, with focus on its tab.
+ *
+ * Memoized because the Workspace re-renders on every frame of a brick drag. That only helps while
+ * the props keep their identity, so `onExpand` should be a stable callback.
  */
-export function Palette({ config, collapsed = false, onExpand }: PaletteViewProps) {
+export const Palette = memo(function Palette({
+  config,
+  collapsed = false,
+  onExpand,
+}: PaletteViewProps) {
   const [activeClassification, setActiveClassification] = useState(0);
   const [query, setQuery] = useState('');
   const categoryRefs = useRef<Array<HTMLElement | null>>([]);
@@ -265,6 +272,6 @@ export function Palette({ config, collapsed = false, onExpand }: PaletteViewProp
       </div>
     </div>
   );
-}
+});
 
 export default Palette;

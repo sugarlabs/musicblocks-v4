@@ -217,6 +217,30 @@ describe('Workspace', () => {
     expect(usePaletteDragStore.getState().dragged).toBeNull();
   });
 
+  it('does not re-render the palette while a tower moves on the canvas', () => {
+    // The palette draws this icon, so every palette render calls it.
+    const CountingIcon = vi.fn(() => null);
+    const [classification] = paletteConfig.classifications;
+    const palette = { classifications: [{ ...classification, icon: CountingIcon }] };
+    const { container } = render(<Workspace config={{ palette }} />);
+
+    act(() => {
+      useWorkspaceStore.getState().createTower(makeNestingTower('moving'));
+    });
+
+    expect(CountingIcon).toHaveBeenCalled();
+    CountingIcon.mockClear();
+
+    act(() => {
+      useWorkspaceStore.getState().updateTowerPosition('moving', { x: 40, y: 30 });
+    });
+
+    // The canvas has to follow the move, or an idle palette would prove nothing.
+    const brick = container.querySelector<HTMLElement>('[data-id="moving-outer"]');
+    expect(brick?.style.transform).toBe('translate(40px, 30px)');
+    expect(CountingIcon).not.toHaveBeenCalled();
+  });
+
   it('selects a brick, clears it from the background, and clears it with Escape', () => {
     const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
     const tower = makeNestingTower('selection');
@@ -962,6 +986,17 @@ describe('Workspace', () => {
       expect(palette.querySelector('.palette-brick-slot')).toBeNull();
 
       fireEvent.click(paletteToggle(container));
+
+      expect(palette.className).toContain('w-80');
+      expect(palette.querySelector('.palette-brick-slot')).not.toBeNull();
+    });
+
+    it('opens the folded palette when a classification icon is picked from the rail', () => {
+      const { container } = render(<Workspace config={{ palette: paletteConfig }} />);
+      const palette = paletteOf(container);
+
+      fireEvent.click(paletteToggle(container));
+      fireEvent.click(screen.getByRole('button', { name: 'Music' }));
 
       expect(palette.className).toContain('w-80');
       expect(palette.querySelector('.palette-brick-slot')).not.toBeNull();

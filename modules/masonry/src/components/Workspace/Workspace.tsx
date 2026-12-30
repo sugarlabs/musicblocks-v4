@@ -51,6 +51,8 @@ export function Workspace({ config }: WorkspaceViewProps) {
   const areBricksHidden = useWorkspaceStore((state) => state.areBricksHidden);
   // Folds the palette down to a rail of classification icons, giving the canvas the room back.
   const [isPaletteCollapsed, setIsPaletteCollapsed] = useState(false);
+  // Stable, so the memoized Palette can skip the re-render each frame of a brick drag causes here.
+  const expandPalette = useCallback(() => setIsPaletteCollapsed(false), []);
   const paletteId = useId();
   const towers = useMemo(() => Object.values(towersRecord), [towersRecord]);
 
@@ -250,11 +252,7 @@ export function Workspace({ config }: WorkspaceViewProps) {
               isPaletteCollapsed ? 'w-16' : 'w-80',
             )}
           >
-            <Palette
-              config={palette}
-              collapsed={isPaletteCollapsed}
-              onExpand={() => setIsPaletteCollapsed(false)}
-            />
+            <Palette config={palette} collapsed={isPaletteCollapsed} onExpand={expandPalette} />
             <PaletteControl
               controls={paletteId}
               collapsed={isPaletteCollapsed}

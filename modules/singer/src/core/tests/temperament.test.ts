@@ -499,5 +499,15 @@ describe('class Temperament', () => {
             expect(Number(t.freqs[t.freqs.length - 1].toFixed(2))).toBe(4186.01); // C8
             t.freqs.forEach((f, i) => expect(f).toBeCloseTo(equal.freqs[i], 9));
         });
+
+        test('numberOfOctaves setter can set more than one octave', () => {
+            const t = new Temperament();
+            t.numberOfOctaves = 3;
+            expect(t.numberOfOctaves).toBe(3);
+            t.numberOfOctaves = 8;
+            expect(t.numberOfOctaves).toBe(8);
+            t.numberOfOctaves = 0;
+            expect(t.numberOfOctaves).toBe(1);
+        });
     });
 });

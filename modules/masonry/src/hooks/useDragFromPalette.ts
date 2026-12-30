@@ -290,6 +290,7 @@ export function useDragFromPalette(options: UseDragFromPaletteOptions) {
             // module-global drag store here too — else a stale drag leaks into the next mount.
             dragRef.current = null;
             endDrag();
+            useTrashStore.getState().setHovered(false);
         };
     }, [rootRef, canvasRef, ghostRef, startDrag, endDrag, createTower]);
 }

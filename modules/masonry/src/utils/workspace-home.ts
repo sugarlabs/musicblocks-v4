@@ -89,12 +89,14 @@ export function isAwayFromHome(canvas: HTMLElement | null): boolean {
  * Without a measured canvas only the view returns.
  */
 export function goHome(canvas: HTMLElement | null): void {
-    useWorkspaceViewportStore.getState().resetOffset();
-
+    const { resetOffset } = useWorkspaceViewportStore.getState();
     const size = canvasSize(canvas);
     const store = useWorkspaceStore.getState();
     const towers = Object.values(store.towers).filter(({ id }) => id !== store.draggedTowerId);
-    if (!size || towers.length === 0) return;
+    if (!size || towers.length === 0) {
+        resetOffset();
+        return;
+    }
 
     const { coords } = useBrickLayoutStore.getState();
     const spots = columnLayout(
@@ -115,6 +117,9 @@ export function goHome(canvas: HTMLElement | null): void {
         store.syncStatementConnectors(tower.id, tower.root);
         store.syncArgumentConnectors(tower.id, tower.root);
     });
+
+    // After the moves, so a drag following the view previews its snap against the new layout.
+    resetOffset();
 
     // Once for all the moves, so a single undo puts every tower back.
     if (!isMoved) return;

@@ -478,6 +478,26 @@ describe('useBrickMove drag', () => {
       expect(preview()).toBeNull();
     });
 
+    it('does not preview a snap to a tower that Home moves away', () => {
+      const host = makeEmptyStatement('host', 0);
+      const { root } = useWorkspaceStore.getState().towers[TOWER_ID];
+      const notch = root.model.getConnectorCoords().prev!;
+      const groove = host.model.getConnectorCoords().next!;
+      // In snap range of where the brick is once Home has reset the view, until Home moves it.
+      const hostAt = { x: 470 + notch.x - groove.x, y: 390 + notch.y - groove.y };
+      root.model.setPosition(470, 390);
+      host.model.setPosition(hostAt.x, hostAt.y);
+      const store = useWorkspaceStore.getState();
+      store.createTower({ id: 'host', root: host, position: hostAt });
+      store.syncStatementConnectors('host', host);
+      useWorkspaceViewportStore.setState({ offset: { x: 70, y: 90 } });
+      mountBrickMove();
+
+      press('Home');
+
+      expect(useConnectionPreviewStore.getState().activeTarget).toBeNull();
+    });
+
     it('lets Home move the tower again once the drag has ended', () => {
       mountBrickMove();
       listeners().end(pointerAt(MIDDLE));

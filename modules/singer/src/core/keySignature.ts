@@ -1577,6 +1577,7 @@ export default class KeySignature implements IKeySignature {
      * An array (2-tuple) of
      *  - Distance calculated in scalar steps.
      *  - Any semitone rounding error in the calculation.
+     *      This is the distance between the closest scale notes minus the true distance.
      */
     public scalarDistance(
         pitchA: string,
@@ -1598,7 +1599,7 @@ export default class KeySignature implements IKeySignature {
         }
         const a = this._scalarPosition(closest1, pitchA, octaveA);
         const b = this._scalarPosition(closest2, pitchB, octaveB);
-        return [b - a, closest1[2] + closest2[2]];
+        return [b - a, closest2[2] - closest1[2]];
     }
 
     /**

@@ -705,6 +705,7 @@ public semitoneDistance: (pitchA: string, octaveA: number, pitchB: string, octav
  * An array (2-tuple) of
  *  - Distance calculated in scalar steps.
  *  - Any semitone rounding error in the calculation.
+ *      This is the distance between the closest scale notes minus the true distance.
  */
 public scalarDistance: (
     pitchA: string,

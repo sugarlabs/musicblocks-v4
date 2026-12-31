@@ -99,6 +99,24 @@ describe('Key Signature', () => {
         }
     });
 
+    test('scalar distance rounding error is the snapped distance minus the true distance', () => {
+        const cMajor = new KeySignature('major', 'c');
+        expect(cMajor.scalarDistance('c', 4, 'd', 4)).toEqual([1, 0]);
+        // Both pitches snap by the same amount, so the distance between them is exact.
+        expect(cMajor.scalarDistance('c#', 4, 'c#', 4)).toEqual([0, 0]);
+        expect(cMajor.scalarDistance('c#', 4, 'c#', 5)).toEqual([7, 0]);
+        expect(cMajor.scalarDistance('c#', 4, 'd#', 4)).toEqual([1, 0]);
+        expect(cMajor.scalarDistance('d#', 4, 'c#', 4)).toEqual([-1, 0]);
+        // Only one pitch snaps, so swapping the pitches flips the sign.
+        expect(cMajor.scalarDistance('c', 4, 'c#', 4)).toEqual([0, -1]);
+        expect(cMajor.scalarDistance('c#', 4, 'c', 4)).toEqual([0, 1]);
+
+        // G♯ snaps up to A and C♯ snaps down to C, so the errors build up.
+        const aMinor = new KeySignature('minor', 'a');
+        expect(aMinor.scalarDistance('g#', 4, 'c#', 5)).toEqual([2, -2]);
+        expect(aMinor.scalarDistance('c#', 5, 'g#', 4)).toEqual([-2, 2]);
+    });
+
     test('semitone distance', () => {
         const ks = new KeySignature('major', 'c');
         expect(ks.semitoneDistance('g', 4, 'c', 4)).toBe(-7);

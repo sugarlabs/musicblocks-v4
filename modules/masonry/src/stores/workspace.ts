@@ -216,6 +216,9 @@ export interface WorkspaceStore {
      */
     areBricksHidden: boolean;
 
+    /** ID of the tower the pointer is dragging, or null when no drag is active */
+    draggedTowerId: string | null;
+
     /** Collision space tracking statement connection points */
     statementCollisionSpace: QuadtreeCollisionSpace;
     /** Book-keeping mapping collision object ID to statement connector metadata */
@@ -282,6 +285,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         towers: {},
         selectedBrickId: null,
         areBricksHidden: false,
+        draggedTowerId: null,
         statementCollisionSpace: new QuadtreeCollisionSpace(4000, 4000),
         statementConnectors: {},
         argumentCollisionSpace: new QuadtreeCollisionSpace(4000, 4000),

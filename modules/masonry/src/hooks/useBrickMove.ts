@@ -91,8 +91,8 @@ export function tryConnect(towerId: string): boolean {
  * During a drag, it collects the position delta and updates the target
  * brick's coordinates in the brick layout store, visually translating it.
  *
- * Holding the pointer near a canvas edge pans the canvas, and the dragged tower is moved back by
- * the same amount so the brick stays under the pointer.
+ * Holding the pointer near a canvas edge pans the canvas. Whatever pans it during the drag, the
+ * dragged tower is moved back by the same amount so the brick stays under the pointer.
  *
  * @param id - The unique identifier of the target brick.
  * @param ref - The DOM ref of the brick's wrapper element.
@@ -114,6 +114,7 @@ export function useBrickMove(
         towerId: string;
         towerPosition: { x: number; y: number };
     } | null>(null);
+    const unfollowViewportRef = useRef<(() => void) | null>(null);
     // Suppresses the click interact.js leaves trailing this brick's own drag. interact.js only
     // starts a drag once the pointer has moved, so `end` always marks a real drag.
     const { markDragEnd, shouldSuppressClick } = useDragClickSuppression();
@@ -146,7 +147,25 @@ export function useBrickMove(
             }
         };
 
-        /** Pans one step and moves the dragged tower back by the same amount. */
+        /** Moves the dragged tower back by however far the canvas just panned. */
+        const followViewport = (offset: Point, previous: Point) => {
+            const state = dragStateRef.current;
+            if (!state) return;
+
+            state.towerPosition.x -= offset.x - previous.x;
+            state.towerPosition.y -= offset.y - previous.y;
+
+            useWorkspaceStore.getState().updateTowerPosition(state.towerId, {
+                x: state.towerPosition.x + dragPosRef.current.x,
+                y: state.towerPosition.y + dragPosRef.current.y,
+            });
+
+            // The pointer hasn't moved, so no `move` will update the preview for the new position.
+            // Over the Trash, `move` has cleared it and the drop won't connect.
+            if (!useTrashStore.getState().isHovered) updatePreview(state.towerId);
+        };
+
+        /** Pans one step; `followViewport` keeps the dragged tower under the pointer. */
         const stepAutoPan = () => {
             const state = dragStateRef.current;
             const { step } = autoPanRef.current;
@@ -157,30 +176,16 @@ export function useBrickMove(
                 return;
             }
 
-            // The store clamps the offset at the origin, so use what it actually moved.
             const before = useWorkspaceViewportStore.getState().offset;
             useWorkspaceViewportStore.getState().panBy(step);
             const after = useWorkspaceViewportStore.getState().offset;
 
-            const applied = { x: after.x - before.x, y: after.y - before.y };
-
             // Stuck at the clamp, so stop. The next `move` starts the loop again.
-            if (applied.x === 0 && applied.y === 0) {
+            if (after.x === before.x && after.y === before.y) {
                 stopAutoPan();
 
                 return;
             }
-
-            state.towerPosition.x -= applied.x;
-            state.towerPosition.y -= applied.y;
-
-            useWorkspaceStore.getState().updateTowerPosition(state.towerId, {
-                x: state.towerPosition.x + dragPosRef.current.x,
-                y: state.towerPosition.y + dragPosRef.current.y,
-            });
-
-            // The pointer hasn't moved, so no `move` will update the preview for the new position.
-            updatePreview(state.towerId);
 
             autoPanRef.current.frame = requestAnimationFrame(stepAutoPan);
         };
@@ -286,6 +291,15 @@ export function useBrickMove(
                         towerId: targetTowerId,
                         towerPosition: targetPosition,
                     };
+                    useWorkspaceStore.setState({ draggedTowerId: targetTowerId });
+
+                    // Runs until `end`, not until the cleanup: a brick pulled out of its tower
+                    // unmounts right after this, while its drag goes on.
+                    unfollowViewportRef.current?.();
+                    unfollowViewportRef.current = useWorkspaceViewportStore.subscribe(
+                        (viewport) => viewport.offset,
+                        followViewport,
+                    );
                 },
                 move(event: DragEvent) {
                     dragPosRef.current.x += event.dx;
@@ -348,9 +362,16 @@ export function useBrickMove(
                     // leave the Trash unhighlighted.
                     useTrashStore.getState().setHovered(false);
                     stopAutoPan();
+                    unfollowViewportRef.current?.();
+                    unfollowViewportRef.current = null;
 
                     const state = dragStateRef.current;
                     if (!state) return;
+
+                    // A second pointer may have started dragging another tower since.
+                    if (useWorkspaceStore.getState().draggedTowerId === state.towerId) {
+                        useWorkspaceStore.setState({ draggedTowerId: null });
+                    }
 
                     // Cleared up front so no exit path can leave it set: the effect's cleanup reads
                     // it to decide whether the drag is still in flight, and a stale value would keep

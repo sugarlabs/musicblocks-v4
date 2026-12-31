@@ -3,7 +3,7 @@
 // The file is .tsx so it runs in the dom project — importing the hook pulls in
 // interact.js, which expects a window at module scope.
 
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRef } from 'react';
 
@@ -13,9 +13,10 @@ import { useConnectionPreviewStore } from '@/stores/connection-preview';
 import { useTrashStore } from '@/stores/trash';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { useWorkspaceStore } from '@/stores/workspace';
-import { AUTO_PAN_MAX_STEP, DRAG_CLICK_SUPPRESSION_MS } from '@/utils/constants';
+import { AUTO_PAN_MAX_STEP, DRAG_CLICK_SUPPRESSION_MS, PAN_STEP } from '@/utils/constants';
 
 import { useBrickMove } from './useBrickMove';
+import { useCanvasKeyboardNav } from './useCanvasKeyboardNav';
 
 const { interactableMock, interactMock } = vi.hoisted(() => {
   const interactableMock = {
@@ -210,6 +211,8 @@ describe('useBrickMove drag', () => {
   });
 
   afterEach(() => {
+    // A drag outlives its hook, so one left open would act on the next test's tower.
+    listeners().end(pointerAt(MIDDLE));
     // Unmounted before the stubs go, since unmounting can cancel a pending frame.
     cleanup();
     vi.unstubAllGlobals();
@@ -369,6 +372,120 @@ describe('useBrickMove drag', () => {
       listeners().move(pointerAt(RIGHT_EDGE - 30));
 
       expect(frames.size).toBe(0);
+    });
+  });
+
+  describe('keyboard pan during a drag', () => {
+    /** Where the dragged tower is drawn on the canvas. */
+    const drawnAt = () => ({
+      x: offset().x + towerPosition().x,
+      y: offset().y + towerPosition().y,
+    });
+
+    const press = (key: string) => fireEvent.keyDown(window, { key });
+
+    beforeEach(() => {
+      const canvas = document.createElement('div');
+      canvas.getBoundingClientRect = () => CANVAS_RECT as DOMRect;
+      renderHook(() => useCanvasKeyboardNav({ current: canvas }));
+    });
+
+    it.each(['ArrowRight', 'ArrowDown', 'PageDown', 'End', 'ArrowLeft', 'PageUp', 'Home'])(
+      'keeps the brick under the pointer on %s',
+      (key) => {
+        useWorkspaceViewportStore.setState({ offset: { x: 70, y: 90 } });
+        mountBrickMove();
+        listeners().move({ ...pointerAt(MIDDLE), dx: 20, dy: 10 });
+        const before = drawnAt();
+
+        press(key);
+        expect(offset()).not.toEqual({ x: 70, y: 90 });
+        expect(drawnAt()).toEqual(before);
+
+        listeners().move({ ...pointerAt(MIDDLE), dx: 8, dy: 3 });
+        expect(drawnAt()).toEqual({ x: before.x + 8, y: before.y + 3 });
+      },
+    );
+
+    it('keeps following after the brick unmounts mid-drag, until the drag ends', () => {
+      // A brick pulled out of its tower unmounts there while its drag goes on.
+      const { unmount } = mountBrickMove();
+      const before = drawnAt();
+
+      unmount();
+      press('ArrowRight');
+      expect(drawnAt()).toEqual(before);
+
+      listeners().end(pointerAt(MIDDLE));
+      press('ArrowRight');
+      expect(drawnAt()).toEqual({ x: before.x + PAN_STEP, y: before.y });
+    });
+
+    it('lays out the other towers on Home, but not a brick pulled out of one', () => {
+      const parent = makeEmptyStatement('parent', 0);
+      const child = makeEmptyStatement(BRICK_ID, 0);
+      parent.next = child;
+      child.prev = parent;
+      useWorkspaceStore.setState({
+        towers: { [TOWER_ID]: { id: TOWER_ID, root: parent, position: { x: 400, y: 300 } } },
+      });
+      useWorkspaceViewportStore.setState({ offset: { x: 70, y: 90 } });
+      mountBrickMove();
+
+      press('Home');
+
+      const { [TOWER_ID]: source, ...others } = useWorkspaceStore.getState().towers;
+      expect(source.position).not.toEqual({ x: 400, y: 300 });
+      expect(Object.values(others).map((tower) => tower.position)).toEqual([{ x: 470, y: 390 }]);
+    });
+
+    it('pans to the same place each time End is pressed', () => {
+      useWorkspaceStore.getState().createTower({
+        id: 'tower-2',
+        root: makeEmptyStatement('brick-2', 0),
+        position: { x: 300, y: 250 },
+      });
+      mountBrickMove();
+
+      press('End');
+      const first = offset();
+      press('End');
+
+      expect(first).toEqual({ x: 200, y: 150 });
+      expect(offset()).toEqual(first);
+    });
+
+    it('leaves the snap preview cleared while the pointer is over the Trash', () => {
+      const host = makeEmptyStatement('host', 0);
+      const { root } = useWorkspaceStore.getState().towers[TOWER_ID];
+      const notch = root.model.getConnectorCoords().prev!;
+      const groove = host.model.getConnectorCoords().next!;
+      root.model.setPosition(400, 300);
+      host.model.setPosition(400 + notch.x - groove.x, 300 + notch.y - groove.y);
+      const store = useWorkspaceStore.getState();
+      store.createTower({ id: 'host', root: host, position: { x: 0, y: 0 } });
+      store.syncStatementConnectors('host', host);
+      const preview = () => useConnectionPreviewStore.getState().activeTarget;
+
+      useTrashStore.getState().setBounds({ x: 0, y: 0, w: 50, h: 50 });
+      mountBrickMove();
+      listeners().move(pointerAt(MIDDLE));
+      expect(preview()?.targetTowerId).toBe('host');
+      listeners().move({ dx: 0, dy: 0, clientX: 25, clientY: 25 });
+
+      press('ArrowRight');
+
+      expect(preview()).toBeNull();
+    });
+
+    it('lets Home move the tower again once the drag has ended', () => {
+      mountBrickMove();
+      listeners().end(pointerAt(MIDDLE));
+      const before = towerPosition();
+
+      press('Home');
+
+      expect(towerPosition()).not.toEqual(before);
     });
   });
 });

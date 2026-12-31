@@ -61,7 +61,7 @@ export function useCanvasKeyboardNav(canvasRef?: RefObject<HTMLElement | null>) 
     }
 
     const { panBy, resetOffset, setOffset } = useWorkspaceViewportStore.getState();
-    const towers = useWorkspaceStore.getState().towers;
+    const { towers, draggedTowerId } = useWorkspaceStore.getState();
 
     const step = event.shiftKey ? FAST_PAN_STEP : PAN_STEP;
 
@@ -96,7 +96,8 @@ export function useCanvasKeyboardNav(canvasRef?: RefObject<HTMLElement | null>) 
         break;
       case 'End': {
         event.preventDefault();
-        const towerList = Object.values(towers);
+        // A dragged tower moves with the pan, so panning to it would never settle.
+        const towerList = Object.values(towers).filter(({ id }) => id !== draggedTowerId);
         if (towerList.length === 0) {
           resetOffset();
         } else {

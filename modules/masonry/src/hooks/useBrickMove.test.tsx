@@ -33,7 +33,7 @@ vi.mock('interactjs', () => ({ default: interactMock }));
 /** Options object from the most recent `interact(el).draggable(...)` call. */
 function lastDraggableOptions() {
   const calls = interactableMock.draggable.mock.calls;
-  return calls[calls.length - 1][0] as { enabled: boolean };
+  return calls[calls.length - 1][0] as { enabled: boolean; ignoreFrom?: string };
 }
 
 /** Listeners object from the most recent `interact(el).draggable(...)` call. */
@@ -113,6 +113,58 @@ describe('useBrickMove visibility', () => {
       useWorkspaceStore.getState().setBricksHidden(false);
     });
     expect(lastDraggableOptions().enabled).toBe(true);
+  });
+});
+
+describe('useBrickMove ignoreFrom', () => {
+  it('ignores drags starting on interactive brick controls and their descendants', () => {
+    render(<MoveHarness id="brick-controls" />);
+
+    const ignoreFrom = lastDraggableOptions().ignoreFrom;
+    expect(typeof ignoreFrom).toBe('string');
+
+    const brick = document.createElement('div');
+    const sliderControl = document.createElement('div');
+    sliderControl.setAttribute('data-brick-control', '');
+    const sliderThumb = document.createElement('span');
+    sliderThumb.setAttribute('data-slot', 'slider-thumb');
+    sliderControl.append(sliderThumb);
+
+    const textInput = document.createElement('input');
+    textInput.setAttribute('data-brick-control', '');
+
+    brick.append(sliderControl, textInput);
+
+    expect(sliderControl.closest(ignoreFrom!)).toBe(sliderControl);
+    expect(sliderThumb.closest(ignoreFrom!)).toBe(sliderControl);
+    expect(textInput.closest(ignoreFrom!)).toBe(textInput);
+  });
+
+  it('still ignores drags starting on the fold toggle', () => {
+    render(<MoveHarness id="brick-fold" />);
+
+    const ignoreFrom = lastDraggableOptions().ignoreFrom;
+    expect(typeof ignoreFrom).toBe('string');
+
+    const foldButton = document.createElement('button');
+    foldButton.setAttribute('data-fold-toggle', '');
+
+    expect(foldButton.closest(ignoreFrom!)).toBe(foldButton);
+  });
+
+  it('does not ignore drags starting on the brick body or label', () => {
+    render(<MoveHarness id="brick-body" />);
+
+    const ignoreFrom = lastDraggableOptions().ignoreFrom;
+    expect(typeof ignoreFrom).toBe('string');
+
+    const brick = document.createElement('div');
+    const label = document.createElement('span');
+    label.textContent = 'note';
+    brick.append(label);
+
+    expect(brick.closest(ignoreFrom!)).toBeNull();
+    expect(label.closest(ignoreFrom!)).toBeNull();
   });
 });
 

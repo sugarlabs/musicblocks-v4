@@ -7,6 +7,8 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRef } from 'react';
 
+import type { WidgetInput } from '@/@types/brick.types';
+import { Widget } from '@/components/Brick/BrickWidget';
 import { makeEmptyStatement } from '@/mocks/tower';
 import { useBrickLayoutStore } from '@/stores/brick';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
@@ -33,7 +35,7 @@ vi.mock('interactjs', () => ({ default: interactMock }));
 /** Options object from the most recent `interact(el).draggable(...)` call. */
 function lastDraggableOptions() {
   const calls = interactableMock.draggable.mock.calls;
-  return calls[calls.length - 1][0] as { enabled: boolean };
+  return calls[calls.length - 1][0] as { enabled: boolean; ignoreFrom?: string };
 }
 
 /** Listeners object from the most recent `interact(el).draggable(...)` call. */
@@ -113,6 +115,102 @@ describe('useBrickMove visibility', () => {
       useWorkspaceStore.getState().setBricksHidden(false);
     });
     expect(lastDraggableOptions().enabled).toBe(true);
+  });
+});
+
+describe('useBrickMove ignoreFrom', () => {
+  const widgetTheme = {
+    fontSize: 14,
+    lineHeight: 18,
+    color: '#000',
+    borderColor: '#333',
+    backgroundColor: '#fff',
+  };
+
+  async function renderWidget(widget: WidgetInput) {
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<Widget widget={widget} {...widgetTheme} />);
+    });
+    return view;
+  }
+
+  function requireElement(container: HTMLElement, selector: string): Element {
+    const element = container.querySelector(selector);
+    expect(element).not.toBeNull();
+    return element!;
+  }
+
+  it('ignores drags starting on every rendered widget control and its interactive descendants', async () => {
+    render(<MoveHarness id="brick-controls" />);
+
+    const ignoreFrom = lastDraggableOptions().ignoreFrom;
+    expect(typeof ignoreFrom).toBe('string');
+
+    // Slider: track and thumb
+    const slider = await renderWidget({ type: 'slider', value: 50, min: 0, max: 100, step: 1 });
+    const sliderTrack = requireElement(slider.container, '[data-slot="slider-track"]');
+    const sliderThumb = requireElement(slider.container, '[data-slot="slider-thumb"]');
+    expect(sliderTrack.closest(ignoreFrom!)).toBeTruthy();
+    expect(sliderThumb.closest(ignoreFrom!)).toBeTruthy();
+
+    // Numberbox: input AND both up/down stepper buttons
+    const numberbox = await renderWidget({ type: 'numberbox', value: 4, min: 0, max: 10, step: 1 });
+    const numberInput = requireElement(numberbox.container, 'input[type="number"]');
+    const stepperButtons = numberbox.container.querySelectorAll('button');
+    expect(numberInput.closest(ignoreFrom!)).toBeTruthy();
+    expect(stepperButtons).toHaveLength(2);
+    for (const button of stepperButtons) {
+      expect(button.closest(ignoreFrom!)).toBeTruthy();
+    }
+
+    // Textbox
+    const textbox = await renderWidget({ type: 'textbox', value: 'Hello', maxLength: 20 });
+    const textInput = requireElement(textbox.container, 'input[type="text"]');
+    expect(textInput.closest(ignoreFrom!)).toBeTruthy();
+
+    // Toggle
+    const toggle = await renderWidget({
+      type: 'toggle',
+      value: true,
+      labels: { on: 'On', off: 'Off' },
+    });
+    const checkbox = requireElement(toggle.container, 'input[type="checkbox"]');
+    const toggleLabel = requireElement(toggle.container, 'label');
+    expect(checkbox.closest(ignoreFrom!)).toBeTruthy();
+    expect(toggleLabel.closest(ignoreFrom!)).toBeTruthy();
+
+    // Select
+    const select = await renderWidget({ type: 'select', value: 'a', options: ['a', 'b'] });
+    const trigger = requireElement(select.container, '[data-slot="select-trigger"]');
+    expect(trigger.closest(ignoreFrom!)).toBeTruthy();
+  });
+
+  it('still ignores drags starting on the fold toggle', () => {
+    render(<MoveHarness id="brick-fold" />);
+
+    const ignoreFrom = lastDraggableOptions().ignoreFrom;
+    expect(typeof ignoreFrom).toBe('string');
+
+    const foldButton = document.createElement('button');
+    foldButton.setAttribute('data-fold-toggle', '');
+
+    expect(foldButton.closest(ignoreFrom!)).toBe(foldButton);
+  });
+
+  it('does not ignore drags starting on the brick body or label', () => {
+    render(<MoveHarness id="brick-body" />);
+
+    const ignoreFrom = lastDraggableOptions().ignoreFrom;
+    expect(typeof ignoreFrom).toBe('string');
+
+    const brick = document.createElement('div');
+    const label = document.createElement('span');
+    label.textContent = 'note';
+    brick.append(label);
+
+    expect(brick.closest(ignoreFrom!)).toBeNull();
+    expect(label.closest(ignoreFrom!)).toBeNull();
   });
 });
 

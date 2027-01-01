@@ -193,26 +193,27 @@ function NumberboxWidget({
   borderColor: string;
 }) {
   return (
-    <Input
-      data-brick-control=""
-      type="number"
-      defaultValue={widget.value as number}
-      onChange={(e) => {
-        widget.value = parseFloat(e.target.value);
-        debouncedCommit();
-      }}
-      min={widget.min}
-      max={widget.max}
-      step={widget.step}
-      className="h-7 border-black/20 bg-transparent px-2 py-1 transition-colors hover:bg-black/5 focus-visible:ring-1 focus-visible:ring-black/20 dark:border-white/20 dark:hover:bg-white/5 dark:focus-visible:ring-white/20"
-      style={
-        {
-          ...commonStyle,
-          'width': '80px',
-          '--widget-color': borderColor,
-        } as React.CSSProperties
-      }
-    />
+    <div data-brick-control="" className="inline-flex">
+      <Input
+        type="number"
+        defaultValue={widget.value as number}
+        onChange={(e) => {
+          widget.value = parseFloat(e.target.value);
+          debouncedCommit();
+        }}
+        min={widget.min}
+        max={widget.max}
+        step={widget.step}
+        className="h-7 border-black/20 bg-transparent px-2 py-1 transition-colors hover:bg-black/5 focus-visible:ring-1 focus-visible:ring-black/20 dark:border-white/20 dark:hover:bg-white/5 dark:focus-visible:ring-white/20"
+        style={
+          {
+            ...commonStyle,
+            'width': '80px',
+            '--widget-color': borderColor,
+          } as React.CSSProperties
+        }
+      />
+    </div>
   );
 }
 

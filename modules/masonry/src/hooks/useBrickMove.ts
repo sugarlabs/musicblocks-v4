@@ -10,7 +10,7 @@ import { useTrashStore } from '@/stores/trash';
 import { useWorkspaceViewportStore } from '@/stores/viewport';
 import { findNodeAndTower, useWorkspaceStore } from '@/stores/workspace';
 import { joinArg, resolveArgumentConnection } from '@/utils/argument-connect';
-import { FOLD_TOGGLE_SELECTOR } from '@/utils/constants';
+import { BRICK_CONTROL_SELECTOR, FOLD_TOGGLE_SELECTOR } from '@/utils/constants';
 import { edgePanStep, isPointInsideBounds } from '@/utils/geometry';
 import { resolveCandidateConnection } from '@/utils/snap-preview-calculator';
 import { joinStatement, resolveStatementConnection } from '@/utils/statement-connect';
@@ -197,12 +197,8 @@ export function useBrickMove(
             // interaction here means `start`/`move`/`end` never fire at all, which is also what
             // keeps the Trash hover and snap preview quiet without touching their stores directly.
             enabled: !areBricksHidden,
-            // The fold chevron is overlaid on the brick, so every press on it is also a press on
-            // the brick. Without this, folding a cavity would tear the brick out of its tower on
-            // the way: the pointer moves a few pixels between press and release, which is a drag as
-            // far as interact.js is concerned. The chevron stops its own pointerdown too, but only
-            // this covers the press that has already become a drag.
-            ignoreFrom: FOLD_TOGGLE_SELECTOR,
+            // Controls sit on top of the brick, so ignore them here or using one would drag or detach it.
+            ignoreFrom: `${FOLD_TOGGLE_SELECTOR}, ${BRICK_CONTROL_SELECTOR}`,
             listeners: {
                 start(_event: DragEvent) {
                     // The pointerdown behind this drag has closed the menu already; kept for the

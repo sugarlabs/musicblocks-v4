@@ -135,45 +135,55 @@ describe('useBrickMove ignoreFrom', () => {
     return view;
   }
 
+  function requireElement(container: HTMLElement, selector: string): Element {
+    const element = container.querySelector(selector);
+    expect(element).not.toBeNull();
+    return element!;
+  }
+
   it('ignores drags starting on every rendered widget control and its interactive descendants', async () => {
     render(<MoveHarness id="brick-controls" />);
 
     const ignoreFrom = lastDraggableOptions().ignoreFrom;
     expect(typeof ignoreFrom).toBe('string');
 
-    // Slider: root, track, and thumb
+    // Slider: track and thumb
     const slider = await renderWidget({ type: 'slider', value: 50, min: 0, max: 100, step: 1 });
-    const sliderTrack = slider.container.querySelector('[data-slot="slider-track"]');
-    const sliderThumb = slider.container.querySelector('[data-slot="slider-thumb"]');
-    expect(sliderTrack?.closest(ignoreFrom!)).not.toBeNull();
-    expect(sliderThumb?.closest(ignoreFrom!)).not.toBeNull();
+    const sliderTrack = requireElement(slider.container, '[data-slot="slider-track"]');
+    const sliderThumb = requireElement(slider.container, '[data-slot="slider-thumb"]');
+    expect(sliderTrack.closest(ignoreFrom!)).toBeTruthy();
+    expect(sliderThumb.closest(ignoreFrom!)).toBeTruthy();
 
     // Numberbox: input AND both up/down stepper buttons
     const numberbox = await renderWidget({ type: 'numberbox', value: 4, min: 0, max: 10, step: 1 });
-    const numberInput = numberbox.container.querySelector('input[type="number"]');
+    const numberInput = requireElement(numberbox.container, 'input[type="number"]');
     const stepperButtons = numberbox.container.querySelectorAll('button');
-    expect(numberInput?.closest(ignoreFrom!)).not.toBeNull();
+    expect(numberInput.closest(ignoreFrom!)).toBeTruthy();
     expect(stepperButtons).toHaveLength(2);
     for (const button of stepperButtons) {
-      expect(button.closest(ignoreFrom!)).not.toBeNull();
+      expect(button.closest(ignoreFrom!)).toBeTruthy();
     }
 
     // Textbox
     const textbox = await renderWidget({ type: 'textbox', value: 'Hello', maxLength: 20 });
-    const textInput = textbox.container.querySelector('input[type="text"]');
-    expect(textInput?.closest(ignoreFrom!)).not.toBeNull();
+    const textInput = requireElement(textbox.container, 'input[type="text"]');
+    expect(textInput.closest(ignoreFrom!)).toBeTruthy();
 
     // Toggle
-    const toggle = await renderWidget({ type: 'toggle', value: true, labels: ['On', 'Off'] });
-    const checkbox = toggle.container.querySelector('input[type="checkbox"]');
-    const toggleLabel = toggle.container.querySelector('label');
-    expect(checkbox?.closest(ignoreFrom!)).not.toBeNull();
-    expect(toggleLabel?.closest(ignoreFrom!)).not.toBeNull();
+    const toggle = await renderWidget({
+      type: 'toggle',
+      value: true,
+      labels: { on: 'On', off: 'Off' },
+    });
+    const checkbox = requireElement(toggle.container, 'input[type="checkbox"]');
+    const toggleLabel = requireElement(toggle.container, 'label');
+    expect(checkbox.closest(ignoreFrom!)).toBeTruthy();
+    expect(toggleLabel.closest(ignoreFrom!)).toBeTruthy();
 
     // Select
     const select = await renderWidget({ type: 'select', value: 'a', options: ['a', 'b'] });
-    const trigger = select.container.querySelector('[data-slot="select-trigger"]');
-    expect(trigger?.closest(ignoreFrom!)).not.toBeNull();
+    const trigger = requireElement(select.container, '[data-slot="select-trigger"]');
+    expect(trigger.closest(ignoreFrom!)).toBeTruthy();
   });
 
   it('still ignores drags starting on the fold toggle', () => {

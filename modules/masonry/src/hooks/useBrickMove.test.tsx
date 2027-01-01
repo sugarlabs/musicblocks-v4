@@ -7,6 +7,8 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRef } from 'react';
 
+import type { WidgetInput } from '@/@types/brick.types';
+import { Widget } from '@/components/Brick/BrickWidget';
 import { makeEmptyStatement } from '@/mocks/tower';
 import { useBrickLayoutStore } from '@/stores/brick';
 import { useConnectionPreviewStore } from '@/stores/connection-preview';
@@ -117,27 +119,61 @@ describe('useBrickMove visibility', () => {
 });
 
 describe('useBrickMove ignoreFrom', () => {
-  it('ignores drags starting on interactive brick controls and their descendants', () => {
+  const widgetTheme = {
+    fontSize: 14,
+    lineHeight: 18,
+    color: '#000',
+    borderColor: '#333',
+    backgroundColor: '#fff',
+  };
+
+  async function renderWidget(widget: WidgetInput) {
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<Widget widget={widget} {...widgetTheme} />);
+    });
+    return view;
+  }
+
+  it('ignores drags starting on every rendered widget control and its interactive descendants', async () => {
     render(<MoveHarness id="brick-controls" />);
 
     const ignoreFrom = lastDraggableOptions().ignoreFrom;
     expect(typeof ignoreFrom).toBe('string');
 
-    const brick = document.createElement('div');
-    const sliderControl = document.createElement('div');
-    sliderControl.setAttribute('data-brick-control', '');
-    const sliderThumb = document.createElement('span');
-    sliderThumb.setAttribute('data-slot', 'slider-thumb');
-    sliderControl.append(sliderThumb);
+    // Slider: root, track, and thumb
+    const slider = await renderWidget({ type: 'slider', value: 50, min: 0, max: 100, step: 1 });
+    const sliderTrack = slider.container.querySelector('[data-slot="slider-track"]');
+    const sliderThumb = slider.container.querySelector('[data-slot="slider-thumb"]');
+    expect(sliderTrack?.closest(ignoreFrom!)).not.toBeNull();
+    expect(sliderThumb?.closest(ignoreFrom!)).not.toBeNull();
 
-    const textInput = document.createElement('input');
-    textInput.setAttribute('data-brick-control', '');
+    // Numberbox: input AND both up/down stepper buttons
+    const numberbox = await renderWidget({ type: 'numberbox', value: 4, min: 0, max: 10, step: 1 });
+    const numberInput = numberbox.container.querySelector('input[type="number"]');
+    const stepperButtons = numberbox.container.querySelectorAll('button');
+    expect(numberInput?.closest(ignoreFrom!)).not.toBeNull();
+    expect(stepperButtons).toHaveLength(2);
+    for (const button of stepperButtons) {
+      expect(button.closest(ignoreFrom!)).not.toBeNull();
+    }
 
-    brick.append(sliderControl, textInput);
+    // Textbox
+    const textbox = await renderWidget({ type: 'textbox', value: 'Hello', maxLength: 20 });
+    const textInput = textbox.container.querySelector('input[type="text"]');
+    expect(textInput?.closest(ignoreFrom!)).not.toBeNull();
 
-    expect(sliderControl.closest(ignoreFrom!)).toBe(sliderControl);
-    expect(sliderThumb.closest(ignoreFrom!)).toBe(sliderControl);
-    expect(textInput.closest(ignoreFrom!)).toBe(textInput);
+    // Toggle
+    const toggle = await renderWidget({ type: 'toggle', value: true, labels: ['On', 'Off'] });
+    const checkbox = toggle.container.querySelector('input[type="checkbox"]');
+    const toggleLabel = toggle.container.querySelector('label');
+    expect(checkbox?.closest(ignoreFrom!)).not.toBeNull();
+    expect(toggleLabel?.closest(ignoreFrom!)).not.toBeNull();
+
+    // Select
+    const select = await renderWidget({ type: 'select', value: 'a', options: ['a', 'b'] });
+    const trigger = select.container.querySelector('[data-slot="select-trigger"]');
+    expect(trigger?.closest(ignoreFrom!)).not.toBeNull();
   });
 
   it('still ignores drags starting on the fold toggle', () => {

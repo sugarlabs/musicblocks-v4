@@ -197,10 +197,7 @@ export function useBrickMove(
             // interaction here means `start`/`move`/`end` never fire at all, which is also what
             // keeps the Trash hover and snap preview quiet without touching their stores directly.
             enabled: !areBricksHidden,
-            // Interactive brick controls (sliders, inputs, selects, toggles, fold chevron) are
-            // overlaid on the brick, so every press on them is also a press on the brick. Without
-            // this, dragging a slider thumb, selecting input text, or folding a cavity tears the
-            // brick out of its tower instead of operating the control.
+            // Controls sit on top of the brick, so ignore them here or using one would drag or detach it.
             ignoreFrom: `${FOLD_TOGGLE_SELECTOR}, ${BRICK_CONTROL_SELECTOR}`,
             listeners: {
                 start(_event: DragEvent) {

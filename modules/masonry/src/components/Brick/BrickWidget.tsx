@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useWorkspaceHistoryStore } from '@/stores/history';
 
@@ -6,9 +6,17 @@ let commitTimeout: ReturnType<typeof setTimeout> | null = null;
 const debouncedCommit = () => {
   if (commitTimeout) clearTimeout(commitTimeout);
   commitTimeout = setTimeout(() => {
+    commitTimeout = null;
     useWorkspaceHistoryStore.getState().commit();
   }, 500);
 };
+
+function clampNumber(value: number, min?: number, max?: number): number {
+  let clamped = value;
+  if (min !== undefined) clamped = Math.max(min, clamped);
+  if (max !== undefined) clamped = Math.min(max, clamped);
+  return clamped;
+}
 
 import type { WidgetInput } from '@/@types/brick.types';
 
@@ -192,14 +200,46 @@ function NumberboxWidget({
   commonStyle: React.CSSProperties;
   borderColor: string;
 }) {
+  const initialValueRef = useRef<number>(widget.value);
+
+  const commitClampedValue = (inputEl: HTMLInputElement) => {
+    const parsed = parseFloat(inputEl.value);
+    if (Number.isNaN(parsed)) return;
+
+    const clamped = clampNumber(parsed, widget.min, widget.max);
+    widget.value = clamped;
+
+    if (inputEl.value !== String(clamped)) {
+      inputEl.value = String(clamped);
+    }
+
+    if (!Object.is(clamped, initialValueRef.current)) {
+      initialValueRef.current = clamped;
+      useWorkspaceHistoryStore.getState().commit();
+    }
+  };
+
   return (
     <Input
       data-brick-control=""
       type="number"
       defaultValue={widget.value as number}
+      onFocus={() => {
+        initialValueRef.current = widget.value;
+      }}
       onChange={(e) => {
-        widget.value = parseFloat(e.target.value);
-        debouncedCommit();
+        const parsed = parseFloat(e.target.value);
+        widget.value = Number.isNaN(parsed)
+          ? parsed
+          : clampNumber(parsed, widget.min, widget.max);
+      }}
+      onBlur={(e) => {
+        commitClampedValue(e.currentTarget);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          commitClampedValue(e.currentTarget);
+        }
       }}
       min={widget.min}
       max={widget.max}
